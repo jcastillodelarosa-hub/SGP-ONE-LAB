@@ -1,4 +1,4 @@
-import {positiveInteger,proposeParts,validateParts} from '../domain/mecanizado-partes.js';
+import {positiveInteger,proposeParts,validateParts,reservationPartsModel} from '../domain/mecanizado-partes.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const empty=()=>({cantidad:'',fecha:'',turno:'',prioridad:1,observacion:''});
 
@@ -36,7 +36,10 @@ export async function openPartialProgramming({client,token,key,reserva,canManage
   });
  }
  async function refresh(){
-  const data=await rpc('sgp_mecanizado_partes_consultar',{p_key:key});if(closed)return;
+  model=null;
+  ['[data-summary]','[data-existing]','[data-history]'].forEach(selector=>el(selector).replaceChildren());
+  const response=await rpc('sgp_mecanizado_partes_consultar',{p_key:key});if(closed)return;
+  const data=reservationPartsModel(response,reserva);
   if(!data||!Array.isArray(data.partes)||!Number.isSafeInteger(Number(data.disponible)))throw new Error('Respuesta de cantidades incompleta.');
   model=data;el('[data-production]').textContent=data.produccion+' · Reserva '+reserva;
   el('[data-summary]').innerHTML=[['Original',data.original],['Programadas',data.programada],['Disponibles',data.disponible]].map(([label,n])=>'<div><small>'+label+'</small><strong>'+esc(n)+'</strong></div>').join('');

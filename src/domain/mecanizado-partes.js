@@ -30,3 +30,15 @@ export function partDeliveryStatus(row){
  const materialPending=Number(row.pdt_abiertos||0)>0;
  return {remaining,materialPending,done:remaining===0&&!materialPending};
 }
+
+/** Show only the verified slice for the reservation being scheduled. */
+export function reservationPartsModel(data,reserva){
+ if(data?.reparto_requiere_revision)throw new Error('El reparto de esta orden requiere revisión. No se guardaron cambios.');
+ if(data?.por_reserva==null)return data;
+ const key=String(reserva??'');
+ if(!Object.hasOwn(data.por_reserva,key))throw new Error('No hay un cupo verificado para esta reserva.');
+ const slice=data.por_reserva[key];
+ const valid=[slice?.original,slice?.programada,slice?.disponible].every(n=>Number.isSafeInteger(n)&&n>=0);
+ if(!valid||slice.programada+slice.disponible!==slice.original||!Array.isArray(data.partes))throw new Error('El saldo de la reserva no concilia.');
+ return {...data,...slice,partes:data.partes.filter(p=>String(p.reserva)===key)};
+}
