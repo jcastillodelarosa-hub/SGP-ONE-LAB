@@ -8,3 +8,11 @@ test('changed payload blocked while receipt uncertain; no legacy fallback',async
 test('group replay retains per-production UUID and returns only server authenticated receipt',async()=>{const env=setup(),w=createPlannerWriter(env),ids=[];const send=async(n,p)=>{ids.push(p.p_request_id);return ok(n,p)};await w({name,params,send,requestScope:'batch|QA'});await w({name,params,send,requestScope:'batch|QA'});assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);});
 test('SQL rollback allows corrected request; invalid receipt remains pending',async()=>{const env=setup(),w=createPlannerWriter(env);await assert.rejects(w({name,params,send:async()=>({error:{code:'P0001',message:'invalid'}})}));assert.equal(env.m.size,0);await assert.rejects(w({name,params,send:async()=>({data:{}})}),/no confirmada/);assert.equal(env.m.size,1);});
 test('cancelled or empty motive never calls RPC',async()=>{for(const value of [null,'']){let sent=false;const env=setup();await assert.rejects(createPlannerWriter({...env,promptReason:()=>value})({name,params,send:async()=>{sent=true}}));assert.equal(sent,false);assert.equal(env.m.size,0);}});
+test('initial drop writes the automatic audit reason without prompting; moves still prompt',async()=>{
+ const env=setup();let prompts=0;
+ const write=createPlannerWriter({...env,promptReason:()=>{prompts++;return 'Reorganizar turno'}});
+ await write({name,params,reason:'Programación inicial',send:async(n,p)=>{assert.equal(p.p_motivo,'Programación inicial');return ok(n,p)}});
+ assert.equal(prompts,0);
+ await write({name:'sgp_linea_plan_mover',params:{p_asignacion:'QA'},reason:'Programación inicial',send:async(n,p)=>{assert.equal(p.p_motivo,'Reorganizar turno');return ok(n,p)}});
+ assert.equal(prompts,1);
+});

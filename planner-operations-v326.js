@@ -23,13 +23,13 @@ function selectPart(keys,meta={}){refreshProductions();const distinct=[...new Se
 window.SGPLinePlanner=Object.freeze({selectProduction,selectPart,getAssignments:()=>items.slice(),reloadAssignments:()=>load(),programDirect,moveDirect,programGroup,groupBalances});
 
 let trackedWriter;
-async function rpc(name,params,requestScope=null){
+async function rpc(name,params,requestScope=null,reason=null){
  const token=window.SGPPlannerBridge?.getToken?.();if(!token)throw Error('No hay sesión accesible para el Planificador');
  const client=await window.SGPPlannerBridge.getClient();
  const send=async(method,payload)=>{if(token!==window.SGPPlannerBridge?.getToken?.())throw Error('La sesión cambió; consulta nuevamente el plan');const result=await client.rpc(method,{p_token:token,...payload});if(token!==window.SGPPlannerBridge?.getToken?.())throw Error('La sesión cambió durante el guardado; verifica la solicitud pendiente');return result;};
  if(['sgp_linea_plan_programar','sgp_linea_plan_mover'].includes(name)&&$('assemblyLine')?.value==='PANELES_2'){
-  if(!trackedWriter)trackedWriter=import('./src/services/lp01-planner-write.js').then(({createPlannerWriter})=>createPlannerWriter({storage:window.sessionStorage,uuid:()=>crypto.randomUUID(),promptReason:()=>window.prompt('Motivo de la programación o cambio','')}));
-  return (await trackedWriter)({name,params,send,requestScope});
+  if(!trackedWriter)trackedWriter=import('./src/services/lp01-planner-write.js?v=saldo-arrastre-1').then(({createPlannerWriter})=>createPlannerWriter({storage:window.sessionStorage,uuid:()=>crypto.randomUUID(),promptReason:()=>window.prompt('Motivo de la programación o cambio','')}));
+  return (await trackedWriter)({name,params,send,requestScope,reason});
  }
  const {readWithAccessoryAlerts}=await import('./src/services/accessory-alerts.js');const {data,error}=await readWithAccessoryAlerts(client,name,{p_token:token,...params});if(error)throw error;if(token!==window.SGPPlannerBridge?.getToken?.())throw Error('La sesión cambió; vuelve a consultar');return data;
 }
@@ -38,7 +38,7 @@ async function groupBalances(keys){
  // The visible week is not the global balance. Do not infer a safe amount here.
  return keys.map(key=>({key_produccion:key,pendiente:null,asignado_global:null,inconsistente:false}));
 }
-async function programGroup({requestId,day,shift,items:productions}){
+async function programGroup({requestId,day,shift,items:productions,reason=null}){
  if(!requestId||!/^\d{4}-\d{2}-\d{2}$/.test(day)||![1,2].includes(Number(shift))||!Array.isArray(productions)||!productions.length)throw Error('Solicitud grupal inválida');
  if(productions.length>100||new Set(productions.map(p=>p.key_produccion)).size!==productions.length||productions.some(p=>!rows().some(r=>String(r.key_produccion)===String(p.key_produccion))||!validTarget(day,shift,p.cantidad,p.prioridad)))throw Error('Cantidades, prioridades o producciones inválidas');
  const key='group|'+requestId;if(inFlight.has(key))throw Error('La programación ya está en curso');inFlight.add(key);
@@ -46,21 +46,21 @@ async function programGroup({requestId,day,shift,items:productions}){
  try{
   for(const item of productions){
    try{
-    const result=await rpc('sgp_linea_plan_programar',{p_key_produccion:item.key_produccion,p_fecha:day,p_turno:Number(shift),p_cantidad:Number(item.cantidad),p_prioridad:Number(item.prioridad)},String(requestId)+'|'+String(item.key_produccion));
+    const result=await rpc('sgp_linea_plan_programar',{p_key_produccion:item.key_produccion,p_fecha:day,p_turno:Number(shift),p_cantidad:Number(item.cantidad),p_prioridad:Number(item.prioridad)},String(requestId)+'|'+String(item.key_produccion),reason);
     if(result?.ok===false)throw Error(result.mensaje||result.error||'Rechazada');
     accepted.push({key_produccion:item.key_produccion,cantidad:Number(item.cantidad),id_asignacion:result});
-   }catch(error){rejected.push({key_produccion:item.key_produccion,cantidad:Number(item.cantidad),motivo:'No programada; revisar saldo, sesión o datos'});}
+   }catch(error){rejected.push({key_produccion:item.key_produccion,cantidad:Number(item.cantidad),motivo:/CANTIDAD_SUPERA_SALDO_EXPORT|PLAN_.*SALDO/i.test(String(error?.message))?'El saldo disponible no alcanza o ya está asignado.':'Revisa el calendario antes de reintentar; el guardado no se confirmó.'});}
   }
   await load();
   return {ok:rejected.length===0,parcial:accepted.length>0&&rejected.length>0,aceptadas:accepted,rechazadas:rejected,ventanas_programadas:accepted.reduce((n,p)=>n+p.cantidad,0),ventanas_pendientes:rejected.reduce((n,p)=>n+p.cantidad,0)};
  }finally{inFlight.delete(key)}
 }
 function validTarget(day,shift,quantity,priority){return /^\d{4}-\d{2}-\d{2}$/.test(day)&&[1,2].includes(Number(shift))&&Number.isInteger(Number(quantity))&&Number(quantity)>0&&Number.isInteger(Number(priority))&&Number(priority)>0}
-async function programDirect({key,day,shift,quantity,priority}){
+async function programDirect({key,day,shift,quantity,priority,reason=null}){
  if(!rows().some(r=>String(r.key_produccion)===String(key))||!validTarget(day,shift,quantity,priority))throw Error('Producción o datos de programación inválidos');
  const request=String(key)+'|'+day+'|'+shift;if(inFlight.has(request))throw Error('Esta programación ya está en curso');
  inFlight.add(request);
- try{const result=await rpc('sgp_linea_plan_programar',{p_key_produccion:key,p_fecha:day,p_turno:Number(shift),p_cantidad:Number(quantity),p_prioridad:Number(priority)});if(result?.ok===false)throw Error(result.mensaje||result.error||'El servidor rechazó la programación');await load();notify('Programación confirmada por el servidor y calendario actualizado.');return result}finally{inFlight.delete(request)}
+ try{const result=await rpc('sgp_linea_plan_programar',{p_key_produccion:key,p_fecha:day,p_turno:Number(shift),p_cantidad:Number(quantity),p_prioridad:Number(priority)},null,reason);if(result?.ok===false)throw Error(result.mensaje||result.error||'El servidor rechazó la programación');await load();notify('Programación confirmada por el servidor y calendario actualizado.');return result}finally{inFlight.delete(request)}
 }
 async function moveDirect({assignment,day,shift,quantity,priority}){
  const original=items.find(item=>String(item.id)===String(assignment));if(!original||!validTarget(day,shift,quantity,priority)||Number(quantity)>Number(original.cantidad))throw Error('Asignación o movimiento inválido');
