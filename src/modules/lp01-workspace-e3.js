@@ -94,13 +94,13 @@
   const capacity = capacityLabel.querySelector('input');
   function markCapacity() {
     const limit = Number(capacity.value);
-    const assignments = window.SGPLinePlanner?.getAssignments?.() || [];
-    for (const element of operations.querySelectorAll('[data-lp-shift]')) {
-      const load = assignments.filter(item => String(item.fecha).slice(0, 10) === element.dataset.lpDate && Number(item.turno) === Number(element.dataset.lpShift))
-        .reduce((sum, item) => sum + (Number(item.cantidad) || 0), 0);
+    for (const element of operations.querySelectorAll('[data-lp-pending]')) {
+      const load=Number(element.dataset.lpPending),unknown=Number(element.dataset.lpPendingUnknown);
       let warning = element.querySelector('.lp01-capacity-warning');
-      if (!warning) { warning = document.createElement('small'); warning.className = 'lp01-capacity-warning'; (element.querySelector('.lp-week-cell-head') || element.querySelector('summary'))?.append(warning); }
-      const label = Number.isFinite(limit) && limit > 0 ? ` · ${load}/${limit} de capacidad${load > limit ? ' · Sobrecupo (advertencia)' : ''}` : ' · Capacidad no definida';
+      if (!warning) { warning = document.createElement('small'); warning.className = 'lp01-capacity-warning'; element.querySelector('.lp-week-cell-head')?.append(warning); }
+      const valid=Number.isFinite(limit)&&limit>0;
+      warning.dataset.over=String(valid&&load>limit);
+      const label=valid ? (unknown?'Saldo parcial ':'Saldo ')+load+'/'+limit+(load>limit?' · Sobrecupo':'')+(unknown?' · Por confirmar':'') : 'Capacidad no definida';
       if (warning.textContent !== label) warning.textContent = label;
     }
   }

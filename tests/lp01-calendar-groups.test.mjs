@@ -36,3 +36,28 @@ test('no guessed part or duplicate across shared reserves; saved reserve wins ov
  assert.deepEqual(r({reserva:'91001'},{reserva:'91002'},{reserve:'91002',glass:{parte:'3'}}),{reserve:'91001',part:''});
  assert.deepEqual(r({reserva:'91001'},{reserva:'91001'},{reserve:'91001',glass:{parte:'2.1,3'}}),{reserve:'91001',part:''});
 });
+test('capacity compares the true assembly remainder to the target, not 99 original units',()=>{
+ const {context}=fixture();
+ const cell=JSON.stringify(['2026-12-03',1]);
+ const rows=[{id:'A1',fecha:'2026-12-03',turno:1,key_produccion:'A',cantidad:99,ejecutado:12,estado:'ABIERTA'},
+ {id:'A1',fecha:'2026-12-03',turno:1,key_produccion:'A',cantidad:99,ejecutado:12,estado:'ABIERTA'},
+ {id:'B1',fecha:'2026-12-03',turno:1,key_produccion:'B',cantidad:20,ejecutado:0,estado:'CANCELADA'},
+ {id:'C1',fecha:'2026-12-03',turno:1,key_produccion:'C',cantidad:6,ejecutado:6,estado:'ABIERTA'}];
+ const orders=new Map([['A',{saldo_ensamble:80}],['B',{saldo_ensamble:20}]]);
+ const balance=context.calendarPendingByTurn(rows,orders).get(cell);
+ assert.deepEqual(JSON.parse(JSON.stringify(balance)),{units:80,unknown:0});
+ assert.equal(balance.units>90,false);
+});
+test('cross-shift excess and absent balance are partial instead of double counting or zero',()=>{
+ const {context}=fixture();
+ const orders=new Map([['A',{saldo_ensamble:8}],['B',{saldo_ensamble:null}],['C',{saldo_ensamble:3}]]);
+ const rows=[['A',1,7,0],['A',2,7,0],['B',1,2,0],['C',1,3,0]].map(([key_produccion,turno,cantidad,ejecutado],i)=>({id:'row'+i,key_produccion,fecha:'2026-12-03',turno,cantidad,ejecutado,estado:'ABIERTA'}));
+ const balances=context.calendarPendingByTurn(rows,orders);
+ assert.deepEqual(JSON.parse(JSON.stringify(balances.get(JSON.stringify(['2026-12-03',1])))),{units:3,unknown:2});
+ assert.deepEqual(JSON.parse(JSON.stringify(balances.get(JSON.stringify(['2026-12-03',2])))),{units:0,unknown:1});
+});
+test('option B uses a prominent right badge without changing the programmed amount',()=>{
+ const {context}=fixture(), card=context.calendarAssignmentCard({id:'A-1',produccion:'Alpha',sistema:'ES-EL400',prioridad:1,cantidad:3});
+ assert.match(card.innerHTML,/<strong>Alpha<\/strong><span class="lp-week-order-qty" aria-label="3 unidades programadas">3<\/span>/);
+ assert.equal(card.draggable,true);
+});
