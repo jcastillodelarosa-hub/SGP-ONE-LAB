@@ -192,6 +192,7 @@
     const row = rowFor(key);
     if (!row) return false;
     selectedKey = key;
+    dragSelection = null;
     cards().forEach(card => { const selected = card.dataset.lpKey === key; card.classList.toggle('lp01-card-selected', selected); card.setAttribute('aria-selected', String(selected)); });
     selectedStatus.textContent = `${row.produccion || key} seleccionada. Toca una celda de día y turno, o arrastra la tarjeta.`;
     markReady(true);
@@ -206,40 +207,102 @@
   let groupRequest = null;
   const input = id => confirmation.querySelector('#'+id);
   const keysFor = element => [...new Set([...element.querySelectorAll('[data-plan-key]')].map(item => item.dataset.planKey).filter(Boolean))];
-  function groupPreview(keys) {
-    const assignments=window.SGPLinePlanner?.getAssignments?.()||[];
-    return keys.map(key=>{const row=rowFor(key);const relevant=assignments.filter(a=>String(a.key_produccion||'')===String(key));const programmed=relevant.reduce((total,a)=>total+(Number(a.cantidad)||0),0);const official=Number(row?.saldo_ensamble);return {key,name:row?.produccion||key,programmed,official,known:Boolean(row)&&Number.isFinite(official)&&official>=0&&relevant.every(a=>Number.isFinite(Number(a.cantidad)))};});
+  function balancePreview(keys) {
+    return [...new Set(keys)].map(key => {
+      const row = rowFor(key), value = row?.saldo_ensamble;
+      const count = value == null || String(value).trim() === '' ? NaN : Number(value);
+      return {key, name:row?.produccion||key, count:Number.isSafeInteger(count)&&count>=0 ? count : null};
+    });
   }
   function openDrop(key, target) {
     if (confirmation.open || !target?.dataset.lpDate || !['1', '2'].includes(target.dataset.lpShift)) return;
     const selection=typeof key==='string'?{kind:'production',key}:key;
-    if(selection.kind==='production'&&!rowFor(selection.key))return;
-    dropSelection = { ...selection, date: target.dataset.lpDate, shift: target.dataset.lpShift };
-    const group=selection.kind==='group';
-    input('lp01DropTitle').textContent=group?'Confirmar programación · '+selection.label:selection.kind==='move'?'Confirmar movimiento':'Confirmar programación';
-    input('lp01DropContext').textContent=(group?selection.label:selection.kind==='move'?selection.assignment.produccion||'Asignación':rowFor(selection.key)?.produccion||selection.key)+' · '+dropSelection.date+' · Turno '+dropSelection.shift;
-    input('lp01DropMessage').textContent='';input('lp01DropWarning').textContent=group?'Indica la cantidad por producción. Se guardarán una por una; algunas pueden quedar pendientes. El servidor validará cada saldo.':selection.kind==='move'?'Asignación original: '+selection.assignment.fecha+' · turno '+selection.assignment.turno+' · '+selection.assignment.cantidad+' unidades. El movimiento no programa otra producción.':'Comprueba la cantidad pendiente y las asignaciones existentes. El servidor validará permisos y saldo.';
-    input('lp01DropGroup').hidden=!group;
-    if(group){const preview=groupPreview(selection.keys);input('lp01DropGroup').replaceChildren();const summary=document.createElement('p');summary.textContent=preview.length+' producciones · saldo Export '+preview.filter(p=>p.known).reduce((n,p)=>n+p.official,0)+' · ya programadas en semana consultada '+preview.reduce((n,p)=>n+p.programmed,0)+'. Las cantidades pendientes requieren conciliación servidor con todas las asignaciones.';input('lp01DropGroup').append(summary);for(const item of preview){const line=document.createElement('p');line.textContent=item.name+' · saldo Export '+(item.known?item.official:'sin dato')+' · programadas visibles '+item.programmed;input('lp01DropGroup').append(line);{const label=document.createElement('label');label.textContent='Cantidad a programar para '+item.name;const qty=document.createElement('input');qty.type='number';qty.min='0';qty.step='1';qty.value='0';qty.dataset.lpGroupQuantity=item.key;label.append(qty);input('lp01DropGroup').append(label)}}groupRequest=crypto.randomUUID();}
-    input('lp01QuantityLabel').hidden=group;input('lp01DropPriority').closest('label').hidden=false;input('lp01DropPrepare').hidden=group||selection.kind==='move';input('lp01DropSubmit').hidden=false;
-    input('lp01DropQuantity').required=!group;input('lp01DropQuantity').value=selection.kind==='move'?String(selection.assignment.cantidad):'';
-    input('lp01DropPriority').value=selection.kind==='move'?String(selection.assignment.prioridad||1):document.getElementById('sgpPlanPriority').value||'1';
-    if(group){input('lp01DropMessage').textContent='Escribe las cantidades a programar. No se presupone el saldo global: cada orden se validará al guardar.';}
+    if (!selection || (selection.kind==='production'&&!rowFor(selection.key))) return;
+    const group=selection.kind==='group', moving=selection.kind==='move';
+    const preview=moving?[]:balancePreview(group?selection.keys:[selection.key]);
+    const eligible=preview.filter(item=>item.count>0);
+    dropSelection = { ...selection, date: target.dataset.lpDate, shift: target.dataset.lpShift, eligible };
+    const label=group?selection.label:moving?selection.assignment.produccion||'Asignación':preview[0].name;
+    const total=eligible.reduce((n,item)=>n+item.count,0);
+    input('lp01DropTitle').textContent=moving?'Confirmar movimiento':'Confirmar programación';
+    input('lp01DropContext').textContent=label+' · '+dropSelection.date+' · Turno '+dropSelection.shift;
+    input('lp01DropWarning').textContent=moving
+      ? 'Asignación original: '+selection.assignment.fecha+' · T'+selection.assignment.turno+' · '+selection.assignment.cantidad+' unidades.'
+      : total+' unidades por programar'+(group?' · '+eligible.length+' órdenes':'')+' (saldo de ensamble)';
+    const details=input('lp01DropGroup');
+    details.hidden=!group||!eligible.length;
+    details.replaceChildren();
+    if(group&&eligible.length){
+      const list=document.createElement('ul');
+      for(const item of eligible){const itemRow=document.createElement('li');itemRow.textContent=item.name+' · '+item.count;list.append(itemRow);}
+      details.append(list);
+    }
+    const zero=preview.filter(item=>item.count===0).length, unknown=preview.filter(item=>item.count===null).length;
+    input('lp01DropMessage').textContent=[zero?zero+' sin saldo':null,unknown?unknown+' sin saldo válido':null].filter(Boolean).join(' · ');
+    input('lp01QuantityLabel').hidden=!moving;
+    input('lp01DropQuantity').required=moving;
+    input('lp01DropQuantity').disabled=!moving;
+    input('lp01DropQuantity').value=moving?String(selection.assignment.cantidad):'';
+    input('lp01DropPriority').value=moving?String(selection.assignment.prioridad||1):document.getElementById('sgpPlanPriority').value||'1';
+    input('lp01DropPrepare').hidden=selection.kind!=='production'||!eligible.length;
+    input('lp01DropSubmit').hidden=!moving&&!eligible.length;
+    input('lp01DropPriority').closest('label').hidden=!moving&&!eligible.length;
+    input('lp01DropPriority').disabled=!moving&&!eligible.length;
+    input('lp01DropSubmit').disabled=false;
+    input('lp01DropSubmit').textContent=moving?'Confirmar movimiento':'Programar';
+    input('lp01DropCancel').disabled=false;
+    groupRequest=group&&eligible.length?crypto.randomUUID():null;
     confirmation.showModal();
   }
-  input('lp01DropGroup').addEventListener('input',()=>{groupRequest=crypto.randomUUID()});
-  input('lp01DropPriority').addEventListener('input',()=>{if(dropSelection?.kind==='group')groupRequest=crypto.randomUUID()});
   input('lp01DropCancel').onclick=()=>confirmation.close();
   confirmation.addEventListener('close',()=>{if(confirmation.open)return;dropSelection=null;groupRequest=null;input('lp01DropSubmit').disabled=false});
-  input('lp01DropPrepare').onclick=()=>{if(!dropSelection||dropSelection.kind!=='production')return;const result=window.SGPLinePlanner?.selectProduction?.(dropSelection.key);if(!result?.ok){input('lp01DropMessage').textContent=result?.message||'Producción no disponible';return}document.getElementById('sgpPlanDate').value=dropSelection.date;document.getElementById('sgpPlanShift').value=dropSelection.shift;document.getElementById('sgpPlanQuantity').value=input('lp01DropQuantity').value;document.getElementById('sgpPlanPriority').value=input('lp01DropPriority').value;confirmation.close();document.getElementById('sgpPlanMessage').textContent='Formulario preparado. Pulsa Programar para guardar.'};
+  input('lp01DropPrepare').onclick=()=>{
+    if(dropSelection?.kind!=='production'||!dropSelection.eligible.length)return;
+    const result=window.SGPLinePlanner?.selectProduction?.(dropSelection.key);
+    if(!result?.ok){input('lp01DropMessage').textContent=result?.message||'Producción no disponible';return}
+    document.getElementById('sgpPlanDate').value=dropSelection.date;
+    document.getElementById('sgpPlanShift').value=dropSelection.shift;
+    document.getElementById('sgpPlanQuantity').value=String(dropSelection.eligible[0].count);
+    document.getElementById('sgpPlanPriority').value=input('lp01DropPriority').value;
+    confirmation.close();
+    document.getElementById('sgpPlanMessage').textContent='Formulario preparado. Pulsa Programar para guardar.';
+  };
+  confirmation.addEventListener('cancel',event=>{if(input('lp01DropCancel').disabled)event.preventDefault()});
   confirmation.querySelector('form').addEventListener('submit',async event=>{
-    event.preventDefault();if(!dropSelection||input('lp01DropSubmit').disabled)return;
-    if(dropSelection.kind==='group'){const fields=[...input('lp01DropGroup').querySelectorAll('[data-lp-group-quantity]')];const priority=Number(input('lp01DropPriority').value);const items=fields.map(field=>({key_produccion:field.dataset.lpGroupQuantity,cantidad:Number(field.value),prioridad:priority})).filter(item=>item.cantidad>0);if(!items.length||items.some(item=>!Number.isInteger(item.cantidad))||!Number.isInteger(priority)||priority<1){input('lp01DropMessage').textContent='Selecciona cantidades enteras positivas y una prioridad válida.';return}input('lp01DropSubmit').disabled=true;try{const result=await window.SGPLinePlanner.programGroup({requestId:groupRequest,day:dropSelection.date,shift:dropSelection.shift,items});input('lp01DropMessage').textContent=result.aceptadas.length+' aceptadas · '+result.rechazadas.length+' rechazadas · '+result.ventanas_programadas+' programadas · '+result.ventanas_pendientes+' pendientes. '+result.rechazadas.map(item=>item.key_produccion+': '+item.motivo).join(' · ');input('lp01DropSubmit').hidden=true;for(const field of fields)field.disabled=true;selectedStatus.textContent='Programación finalizada: '+result.aceptadas.length+' órdenes guardadas y '+result.rechazadas.length+' pendientes. Para reintentar pendientes, vuelve a seleccionar únicamente esas órdenes.';}catch(error){input('lp01DropMessage').textContent='No se pudo completar el grupo. Comprueba el calendario antes de reintentar: '+error.message;input('lp01DropSubmit').hidden=true;}return}
-    const quantity=Number(input('lp01DropQuantity').value),priority=Number(input('lp01DropPriority').value);
-    if(!Number.isInteger(quantity)||quantity<1||!Number.isInteger(priority)||priority<1){input('lp01DropMessage').textContent='Cantidad y prioridad deben ser enteros positivos.';return}
-    input('lp01DropSubmit').disabled=true;input('lp01DropMessage').textContent='Validando con el servidor…';
-    try{if(dropSelection.kind==='move')await window.SGPLinePlanner.moveDirect({assignment:dropSelection.assignment.id,day:dropSelection.date,shift:dropSelection.shift,quantity,priority});else await window.SGPLinePlanner.programDirect({key:dropSelection.key,day:dropSelection.date,shift:dropSelection.shift,quantity,priority});confirmation.close();selectedStatus.textContent='Operación confirmada por el servidor. Calendario actualizado.'}
-    catch(error){input('lp01DropMessage').textContent='Operación rechazada: '+error.message;input('lp01DropSubmit').disabled=false}
+    event.preventDefault();
+    if(!dropSelection||input('lp01DropSubmit').disabled||input('lp01DropSubmit').hidden)return;
+    const selection=dropSelection, moving=selection.kind==='move', group=selection.kind==='group';
+    const priority=Number(input('lp01DropPriority').value), quantity=moving?Number(input('lp01DropQuantity').value):selection.eligible[0]?.count;
+    if(!Number.isSafeInteger(quantity)||quantity<1||!Number.isSafeInteger(priority)||priority<1){
+      input('lp01DropMessage').textContent=moving?'Cantidad y prioridad deben ser enteros positivos.':'Revisa el saldo y la prioridad.';return;
+    }
+    input('lp01DropSubmit').disabled=true;
+    input('lp01DropCancel').disabled=true;
+    input('lp01DropPrepare').disabled=true;
+    input('lp01DropMessage').textContent='Validando con el servidor…';
+    try{
+      if(group){
+        const items=selection.eligible.map(item=>({key_produccion:item.key,cantidad:item.count,prioridad:priority}));
+        const result=await window.SGPLinePlanner.programGroup({requestId:groupRequest,day:selection.date,shift:selection.shift,items,reason:'Programación inicial'});
+        selectedStatus.textContent=result.aceptadas.length+' órdenes guardadas · '+result.ventanas_programadas+' unidades programadas'+(result.rechazadas.length?' · '+result.rechazadas.length+' sin confirmar.':'');
+        if(!result.rechazadas.length){confirmation.close();return}
+        const names=new Map(selection.eligible.map(item=>[item.key,item.name]));
+        input('lp01DropMessage').textContent=selectedStatus.textContent+' '+result.rechazadas.map(item=>(names.get(item.key_produccion)||item.key_produccion)+': '+item.motivo).join(' · ');
+        input('lp01DropSubmit').hidden=true;
+      }else{
+        if(moving)await window.SGPLinePlanner.moveDirect({assignment:selection.assignment.id,day:selection.date,shift:selection.shift,quantity,priority});
+        else await window.SGPLinePlanner.programDirect({key:selection.key,day:selection.date,shift:selection.shift,quantity,priority,reason:'Programación inicial'});
+        confirmation.close();
+        selectedStatus.textContent=moving?'Movimiento confirmado.':quantity+' unidades programadas. Calendario actualizado.';
+      }
+    }catch(error){
+      input('lp01DropMessage').textContent=group?'No se pudo confirmar el grupo. Revisa el calendario antes de reintentar: '+error.message:'No se pudo confirmar: '+error.message;
+      input('lp01DropSubmit').hidden=group;
+    }finally{
+      input('lp01DropSubmit').disabled=false;
+      input('lp01DropCancel').disabled=false;
+      input('lp01DropPrepare').disabled=false;
+    }
   });
   const makeDraggable = () => {
     results.querySelectorAll('.sgp-explorer-order').forEach(card => {
@@ -377,5 +440,6 @@
   style.textContent += '.lp01-workspace #sgpExplorerResults{gap:4px}.lp01-workspace .sgp-explorer-reservation{margin:0;border-radius:8px;border-left:4px solid #1768c7}.lp01-workspace .sgp-explorer-reservation>summary{padding:7px 9px}.lp01-workspace .sgp-explorer-reservation>summary:after{display:none}.lp01-workspace .lp01-original-title{display:none}.lp01-workspace .sgp-explorer-reservation>summary>.sgp-explorer-metrics{display:none}.lp01-workspace .sgp-explorer-reservation[open]>summary>.sgp-explorer-metrics{display:flex;padding-top:8px;border-top:1px solid #dbe8f6;margin-top:9px}.lp01-workspace .lp01-compact-row{display:grid;grid-template-columns:minmax(105px,2.5fr) minmax(36px,.5fr) minmax(42px,.55fr) minmax(55px,.7fr) minmax(70px,1fr) 18px;gap:5px;align-items:center;color:#103b73}.lp01-workspace .lp01-compact-identity{font-size:12px;font-weight:750;line-height:1.3;overflow-wrap:anywhere}.lp01-workspace .lp01-compact-metric{display:grid;gap:2px;min-width:0;font-size:11px}.lp01-workspace .lp01-compact-metric small{font-size:9px;color:#60748b}.lp01-workspace .lp01-compact-metric strong{font-size:11px;overflow-wrap:anywhere}.lp01-workspace .lp01-compact-arrow{font-size:18px;color:#1264c8}.lp01-workspace .sgp-explorer-reservation[open] .lp01-compact-arrow{transform:rotate(180deg)}.lp01-workspace .sgp-explorer-reservation[open]{box-shadow:0 3px 10px #17477818}.lp01-workspace .sgp-explorer-reservation[open] .sgp-explorer-part{margin:6px;padding:8px}.lp01-workspace .lp-week-cell:has(.lp-week-empty) .lp-week-cell-head,.lp01-workspace .lp-week-cell .lp-week-empty{display:none}.lp01-workspace .lp-week-cell:has(.lp-week-empty){background:#fff}@container (max-width:520px){.lp01-workspace .lp01-compact-row{grid-template-columns:minmax(95px,2fr) 36px 44px 48px 16px}.lp01-workspace .lp01-compact-reception{display:none}}.lp01-workspace #sgpPlannerExplorer{container-type:inline-size}@media(max-width:600px){.lp01-workspace .lp01-compact-row{grid-template-columns:minmax(100px,2fr) 36px 44px 48px 16px}.lp01-workspace .lp01-compact-reception{display:none}}';
   style.textContent += '.lp01-workspace .lp01-compact-row{grid-template-columns:minmax(105px,2.4fr) 33px 40px 52px minmax(76px,1fr) minmax(70px,1fr) 16px}.lp01-workspace .lp01-compact-state{display:grid;gap:3px;min-width:0}.lp01-workspace .lp01-compact-state>small{font-size:9px;color:#60748b}.lp01-workspace .lp01-compact-state .sgp-explorer-state{display:inline-block;width:max-content;max-width:100%;box-sizing:border-box;font-size:10px;padding:4px 6px;overflow-wrap:anywhere}.lp01-workspace .sgp-planner-operations{padding-top:0}.lp01-workspace .sgp-line-view-content{margin-top:0}.lp01-workspace .lp-week-toolbar{gap:5px;margin:4px 0 6px;align-items:center}.lp01-workspace .lp-week-toolbar h4{font-size:16px}.lp01-workspace .lp-week-toolbar small{font-size:11px}.lp01-workspace .lp-week-controls{gap:4px}.lp01-workspace .lp-week-controls button,.lp01-workspace .lp-week-controls input{min-height:32px;padding:4px 6px;font-size:11px}.lp01-workspace .lp-week-cell{min-height:118px;padding:7px}.lp01-workspace .lp-week-day,.lp01-workspace .lp-week-corner{padding:7px 4px}.lp01-workspace .lp-week-grid{row-gap:5px}.lp01-workspace .lp-week-assignment{padding:6px;font-size:11px}@container (max-width:620px){.lp01-workspace .lp01-compact-row{grid-template-columns:minmax(105px,2fr) 33px 40px 52px minmax(70px,1fr) 16px}.lp01-workspace .lp01-compact-reception{display:none}}@container (max-width:420px){.lp01-workspace .lp01-compact-row{grid-template-columns:minmax(105px,2fr) 33px 40px minmax(65px,1fr) 16px}.lp01-workspace .lp01-compact-row>.lp01-compact-metric:nth-child(4){display:none}}';
   style.textContent += '.lp01-workspace .sgp-explorer-reservation:not([open])>.sgp-explorer-part,.lp01-workspace .sgp-explorer-reservation:not([open])>button{display:none}.lp01-workspace .sgp-explorer-reservation:not([open])>summary~button{display:none}.lp01-workspace .sgp-explorer-reservation>summary .lp01-compact-state .sgp-explorer-state{display:inline-block!important}.lp01-workspace .sgp-explorer-reservation:not([open]) .sgp-explorer-metrics{display:none!important}.lp01-workspace .sgp-explorer-reservation:not([open])>summary{min-height:44px}.lp01-workspace .sgp-explorer-reservation:not([open])>summary .lp01-compact-row{align-items:center}';
+  style.textContent += '.lp01-drop-dialog [hidden]{display:none!important}.lp01-drop-dialog ul{margin:0;padding-inline-start:20px}';
   document.head.append(style);
 })();
