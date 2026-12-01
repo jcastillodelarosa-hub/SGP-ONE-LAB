@@ -97,7 +97,71 @@ let activeView='calendar',selectedDay='';
 date.addEventListener('change',()=>{selectedDay=date.value});
 const sum=(arr,k)=>arr.reduce((n,a)=>n+(Number(a[k])||0),0);
 const dayKey=a=>String(a.fecha||'').slice(0,10);
+// Display grouping only: never split or duplicate a saved assignment.
+const calendarOpen=new Set();
+const groupLabel=value=>String(value??'').trim();
+const knownReserve=value=>{const label=groupLabel(value);return /^\d+$/.test(label)?label:''};
+const knownPart=value=>{const label=groupLabel(value);return /^\d+(?:\.\d+)*$/.test(label)?label:''};
+function calendarGrouping(a,order,context){
+ const saved=knownReserve(a.reserva_al??a.reserva), current=knownReserve(order?.reserva_al??order?.reserva);
+ // An ambiguous reservation, or conflicting authoritative labels, stays ungrouped.
+ if(!saved&&groupLabel(a.reserva_al??a.reserva))return null;
+ if(saved&&current&&saved!==current)return {reserve:saved,part:knownPart(a.parte)};
+ const reserve=saved||current;
+ if(!reserve)return null;
+ const detail=knownReserve(context?.reserve)===reserve ? knownPart(context?.glass?.parte) : '';
+ return {reserve,part:knownPart(a.parte)||detail};
+}
+function calendarAssignmentCard(a){
+ const card=document.createElement('article');
+ card.className='lp-week-assignment';card.draggable=Boolean(a.id);
+ if(a.id)card.dataset.lpAssignment=String(a.id);
+ card.title='Arrastra para mover esta asignación';
+ card.innerHTML='<strong>'+escape(a.produccion||'Producción')+'</strong><small>'+escape(a.sistema||'—')+' · '+escape(a.cantidad)+' und. · Prioridad '+escape(a.prioridad)+'</small>';
+ card.insertAdjacentHTML('beforeend',alertMarkup(a));
+ return card;
+}
+function calendarGroup(parent,key,title,entries){
+ const group=document.createElement('details');group.className='lp-week-assignment-group';
+ group.dataset.lpGroupKey=key;group.open=calendarOpen.has(key);
+ const heading=document.createElement('summary');
+ const titleEl=document.createElement('strong');titleEl.textContent=title;
+ const tally=document.createElement('small');tally.textContent=entries.length+' '+(entries.length===1?'orden':'órdenes')+' · '+sum(entries,'cantidad')+' und.';
+ heading.append(titleEl,tally);group.append(heading);parent.append(group);
+ return group;
+}
+function renderCalendarAssignments(cell,assignments,orders,scope){
+ const groups=new Map(), layout=[];
+ for(const a of [...assignments].sort((x,y)=>Number(x.prioridad)-Number(y.prioridad))){
+  const id=String(a.key_produccion??'');
+  const info=calendarGrouping(a,orders.get(id),window.SGPLP01ReadContext?.forKey?.(id));
+  if(!info){layout.push({a});continue}
+  if(!groups.has(info.reserve)){const g={reserve:info.reserve,entries:[],parts:new Map(),children:[]};groups.set(info.reserve,g);layout.push(g)}
+  const g=groups.get(info.reserve);g.entries.push(a);
+  if(!info.part){g.children.push({a});continue}
+  if(!g.parts.has(info.part)){const p={part:info.part,entries:[]};g.parts.set(info.part,p);g.children.push(p)}
+  g.parts.get(info.part).entries.push(a);
+ }
+ for(const row of layout){
+  if(row.a){cell.append(calendarAssignmentCard(row.a));continue}
+  const prefix=[...scope,row.reserve];
+  const wrap=calendarGroup(cell,JSON.stringify(prefix),'Reserva '+row.reserve,row.entries);
+  for(const part of row.children){
+   if(part.a){wrap.append(calendarAssignmentCard(part.a));continue}
+   const partWrap=calendarGroup(wrap,JSON.stringify([...prefix,part.part]),'Parte '+part.part,part.entries);
+   for(const a of part.entries)partWrap.append(calendarAssignmentCard(a));
+  }
+ }
+}
+function saveCalendarGroupState(){
+ viewContent.querySelectorAll('[data-lp-group-key]').forEach(group=>{
+  if(group.open)calendarOpen.add(group.dataset.lpGroupKey);else calendarOpen.delete(group.dataset.lpGroupKey);
+ });
+ if(calendarOpen.size>2000)for(const key of [...calendarOpen].slice(0,calendarOpen.size-2000))calendarOpen.delete(key);
+}
+document.addEventListener('sgp:planner-group-context',()=>{if(activeView==='calendar')renderViews()});
 function renderViews(){
+ saveCalendarGroupState();
  const data=Array.isArray(items)?items:[],all=rows();
  viewShell.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===activeView)));
  if(activeView==='pending'){
@@ -115,6 +179,8 @@ function renderViews(){
   };viewContent.querySelector('#sgpLinePendingSearch').addEventListener('input',draw);draw();return;
  }
  if(activeView==='calendar'){
+  const orders=new Map(all.map(r=>[String(r.key_produccion??''),r]));
+  const line=$('assemblyLine')?.value||'';
   const days=Array.from({length:7},(_,index)=>addDays(weekAnchor,index));
   viewContent.innerHTML='<div class="lp-week-toolbar"><div><h4>Programación semanal</h4></div><div class="lp-week-controls"><button type="button" data-week-action="prev">← Semana anterior</button><label>Semana <input id="sgpPlanWeek" type="week" aria-label="Seleccionar semana"></label><button type="button" data-week-action="today">Hoy</button><button type="button" data-week-action="next">Semana siguiente →</button></div></div><div class="lp-week-scroll"><div class="lp-week-grid" role="grid" aria-label="Calendario de programación semanal"></div></div>';
   const grid=viewContent.querySelector('.lp-week-grid');
@@ -127,7 +193,7 @@ function renderViews(){
     const systems=new Map();subset.forEach(a=>systems.set(String(a.sistema||'Sin sistema'),(systems.get(String(a.sistema||'Sin sistema'))||0)+(Number(a.cantidad)||0)));
     if(systems.size){const breakdown=document.createElement('small');breakdown.className='lp-week-systems';breakdown.textContent=[...systems].map(([name,qty])=>name+': '+qty).join(' · ');cell.append(breakdown)}
     if(!subset.length){const empty=document.createElement('small');empty.className='lp-week-empty';empty.textContent='Suelta aquí una producción';cell.append(empty)}
-    subset.sort((a,b)=>Number(a.prioridad)-Number(b.prioridad)).forEach(a=>{const card=document.createElement('article');card.className='lp-week-assignment';card.draggable=Boolean(a.id);if(a.id)card.dataset.lpAssignment=String(a.id);card.title='Arrastra para mover esta asignación';card.innerHTML='<strong>'+escape(a.produccion||'Producción')+'</strong><small>'+escape(a.sistema||'—')+' · '+escape(a.cantidad)+' und. · Prioridad '+escape(a.prioridad)+'</small>';card.insertAdjacentHTML('beforeend',alertMarkup(a));cell.append(card)});
+    renderCalendarAssignments(cell,subset,orders,[line,d,shift]);
     grid.append(cell)})
   }
   const weekInput=viewContent.querySelector('#sgpPlanWeek');weekInput.value=isoWeekValue(weekAnchor);
@@ -158,6 +224,7 @@ viewShell.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{activeView=b
 const viewCss=document.createElement('style');
 viewCss.textContent='.sgp-line-views{margin-bottom:14px}.sgp-line-view-tabs{display:flex;gap:6px;overflow-x:auto;padding:3px 0 12px}.sgp-line-view-tabs button{flex:1;min-width:95px;min-height:44px;border:1px solid #cbdcf0;background:#fff;color:#103b73;border-radius:10px;font-weight:650}.sgp-line-view-tabs button[aria-pressed="true"]{background:#1264c8;color:#fff}.sgp-line-view-head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin:5px 0 12px}.sgp-line-view-head h4{margin:0;color:#103b73}.sgp-line-view-head input{padding:10px;border:1px solid #cbdcf0;border-radius:9px;max-width:100%;flex:1}.sgp-line-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.sgp-line-day{display:grid;gap:4px;text-align:left;border:1px solid #cbdcf0;border-radius:12px;padding:10px;background:#fff;color:#0b2442}.sgp-line-day[aria-pressed="true"]{border:2px solid #1264c8;background:#eaf2fb}.sgp-line-day span,.sgp-line-detail small,.sgp-line-pending-row small{display:block;color:#526781;font-size:12px}.sgp-line-pending-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #dce5f2}.sgp-line-pending-row strong{font-size:14px}.sgp-line-pending-row button{border:0;background:#1264c8;color:white;border-radius:9px;min-height:40px;padding:0 14px}.sgp-line-detail{padding:8px;border-bottom:1px solid #e5ecf5}.sgp-line-table-wrap{overflow:auto;max-height:65vh}.sgp-line-table-wrap table{width:100%;border-collapse:collapse;min-width:680px}.sgp-line-table-wrap th,.sgp-line-table-wrap td{padding:10px;border-bottom:1px solid #dce5f2;text-align:left}.sgp-line-table-wrap th{position:sticky;top:0;background:#eaf2fb;color:#103b73}.sgp-line-view-content details{margin:10px 0;padding:10px;border:1px solid #dce5f2;border-radius:10px}@media(max-width:650px){.sgp-line-views{margin:-4px -5px 12px}.sgp-line-days{grid-template-columns:repeat(2,minmax(0,1fr))}.sgp-line-pending-row{padding:8px 0}.sgp-line-pending-row strong{font-size:13px}.sgp-line-pending-row button{flex:none}.sgp-planner-operations .sgp-plan-row{font-size:13px}}@media(prefers-reduced-motion:reduce){.sgp-line-views *{scroll-behavior:auto!important}}';
 viewCss.textContent+='.sgp-line-kanban{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sgp-line-kanban-column{min-width:0;min-height:180px;padding:12px;border:1px solid #cbdcf0;border-radius:12px;background:#eef5fd}.sgp-line-kanban-column h5{margin:0 0 10px;color:#103b73}.sgp-line-kanban-card{margin:8px 0;padding:12px;border-left:4px solid #1264c8;border-radius:9px;background:#fff;box-shadow:0 1px 3px #163b6816}.sgp-line-kanban-card p{margin:6px 0;color:#526781}.sgp-line-kanban button,.sgp-line-table-wrap button{min-height:40px;padding:7px 11px;border:1px solid #1264c8;border-radius:8px;background:#fff;color:#103b73;font-weight:650}.sgp-line-view-head input[type=date]{min-height:40px;padding:5px;border:1px solid #cbdcf0;border-radius:8px}@media(max-width:700px){.sgp-line-kanban{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.sgp-line-kanban-column{flex:0 0 min(82vw,320px);scroll-snap-align:start}.sgp-line-view-tabs button{flex:none}}';
+viewCss.textContent+='.lp-week-assignment-group{margin:5px 0;border:1px solid #c3d7ee;border-radius:7px;background:#f8fbff;padding:0 4px}.lp-week-assignment-group>summary{cursor:pointer;color:#113b70;padding:6px 3px;font-size:11px;line-height:1.35}.lp-week-assignment-group>summary small{display:block;padding-left:12px;color:#476583}.lp-week-assignment-group .lp-week-assignment-group{background:#f0f6ff}';
 document.head.append(viewCss);
 renderViews();
 

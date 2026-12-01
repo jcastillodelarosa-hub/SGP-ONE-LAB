@@ -345,7 +345,7 @@
     const card = event.target.closest('.sgp-explorer-order[data-lp-key]');
     if (card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectCard(card.dataset.lpKey); }
   });
-  operations.addEventListener('click', event => { const cell = event.target.closest('.lp-week-cell'); if (cell && (selectedKey||dragSelection?.kind==='group') && !event.target.closest('.lp-week-assignment')) openDrop(dragSelection?.kind==='group'?dragSelection:selectedKey, cell); });
+  operations.addEventListener('click', event => { const cell = event.target.closest('.lp-week-cell'); if (cell && (selectedKey||dragSelection?.kind==='group') && !event.target.closest('.lp-week-assignment, .lp-week-assignment-group summary')) openDrop(dragSelection?.kind==='group'?dragSelection:selectedKey, cell); });
   operations.addEventListener('dragstart', event => { const card=event.target.closest('.lp-week-assignment[data-lp-assignment]'); if(!card)return; const assignment=window.SGPLinePlanner?.getAssignments?.().find(a=>String(a.id)===card.dataset.lpAssignment);if(!assignment)return;dragSelection={kind:'move',assignment};event.dataTransfer.setData('text/plain','assignment:'+assignment.id);event.dataTransfer.effectAllowed='move';markReady(true); });
   operations.addEventListener('dragend',clearDragVisual);
   explorer.addEventListener('dragstart', event => {

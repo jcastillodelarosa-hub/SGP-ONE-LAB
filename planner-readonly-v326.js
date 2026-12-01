@@ -59,7 +59,8 @@ async function explorerLoadDetail(){
   if(seq!==explorerDetailSeq)return;
   explorerDetail=new Map((Array.isArray(data)?data:[]).map(r=>[r.key_produccion,r]));
   explorerRender();
- }catch(e){if(seq===explorerDetailSeq){explorerRender();explorer.querySelector('#sgpExplorerStatus').textContent+=' · Detalle de vidrio no disponible: '+e.message}}
+  document.dispatchEvent(new Event('sgp:planner-group-context'));
+ }catch(e){if(seq===explorerDetailSeq){explorerRender();document.dispatchEvent(new Event('sgp:planner-group-context'));explorer.querySelector('#sgpExplorerStatus').textContent+=' · Detalle de vidrio no disponible: '+e.message}}
 }
 function explorerState(value){const original=String(value||'Sin dato').trim().toUpperCase();const v=original==='PROGRAMADA'?'SIN INICIAR':original;return '<span class="sgp-explorer-state" data-state="'+explorerEsc(v)+'">'+explorerEsc(v)+'</span>'}
 function explorerConsolidated(rows){const states=[...new Set(rows.map(explorerMechanized))];if(states.length===1)return explorerState(states[0]);const advanced=rows.filter(r=>['CORTE','MECANIZADO','PROCESADO'].includes(explorerMechanized(r))).length;return explorerState('MIXTO')+' <small>'+advanced+'/'+rows.length+' con avance</small>'}
