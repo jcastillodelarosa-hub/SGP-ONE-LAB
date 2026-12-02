@@ -94,13 +94,13 @@
   const capacity = capacityLabel.querySelector('input');
   function markCapacity() {
     const limit = Number(capacity.value);
-    const assignments = window.SGPLinePlanner?.getAssignments?.() || [];
-    for (const element of operations.querySelectorAll('[data-lp-shift]')) {
-      const load = assignments.filter(item => String(item.fecha).slice(0, 10) === element.dataset.lpDate && Number(item.turno) === Number(element.dataset.lpShift))
-        .reduce((sum, item) => sum + (Number(item.cantidad) || 0), 0);
+    for (const element of operations.querySelectorAll('[data-lp-pending]')) {
+      const load=Number(element.dataset.lpPending),unknown=Number(element.dataset.lpPendingUnknown);
       let warning = element.querySelector('.lp01-capacity-warning');
-      if (!warning) { warning = document.createElement('small'); warning.className = 'lp01-capacity-warning'; (element.querySelector('.lp-week-cell-head') || element.querySelector('summary'))?.append(warning); }
-      const label = Number.isFinite(limit) && limit > 0 ? ` · ${load}/${limit} de capacidad${load > limit ? ' · Sobrecupo (advertencia)' : ''}` : ' · Capacidad no definida';
+      if (!warning) { warning = document.createElement('small'); warning.className = 'lp01-capacity-warning'; element.querySelector('.lp-week-cell-head')?.append(warning); }
+      const valid=Number.isFinite(limit)&&limit>0;
+      warning.dataset.over=String(valid&&load>limit);
+      const label=valid ? (unknown?'Saldo parcial ':'Saldo ')+load+'/'+limit+(load>limit?' · Sobrecupo':'')+(unknown?' · Por confirmar':'') : 'Capacidad no definida';
       if (warning.textContent !== label) warning.textContent = label;
     }
   }
@@ -345,7 +345,7 @@
     const card = event.target.closest('.sgp-explorer-order[data-lp-key]');
     if (card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectCard(card.dataset.lpKey); }
   });
-  operations.addEventListener('click', event => { const cell = event.target.closest('.lp-week-cell'); if (cell && (selectedKey||dragSelection?.kind==='group') && !event.target.closest('.lp-week-assignment')) openDrop(dragSelection?.kind==='group'?dragSelection:selectedKey, cell); });
+  operations.addEventListener('click', event => { const cell = event.target.closest('.lp-week-cell'); if (cell && (selectedKey||dragSelection?.kind==='group') && !event.target.closest('.lp-week-assignment, .lp-week-assignment-group summary')) openDrop(dragSelection?.kind==='group'?dragSelection:selectedKey, cell); });
   operations.addEventListener('dragstart', event => { const card=event.target.closest('.lp-week-assignment[data-lp-assignment]'); if(!card)return; const assignment=window.SGPLinePlanner?.getAssignments?.().find(a=>String(a.id)===card.dataset.lpAssignment);if(!assignment)return;dragSelection={kind:'move',assignment};event.dataTransfer.setData('text/plain','assignment:'+assignment.id);event.dataTransfer.effectAllowed='move';markReady(true); });
   operations.addEventListener('dragend',clearDragVisual);
   explorer.addEventListener('dragstart', event => {
