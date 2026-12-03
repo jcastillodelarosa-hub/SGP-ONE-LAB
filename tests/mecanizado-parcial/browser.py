@@ -24,7 +24,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
    app=(ROOT/'app.js').read_text();opener=app[app.index('async function refreshProgrammingContext()'):app.index('function closeProgModal()')]
    script="""import {openPartialProgramming} from '/src/modules/mecanizado-partes.js';
 +const client={rpc:async(name,args)=>fetch('/rpc',{method:'POST',body:JSON.stringify({name,args})}).then(r=>r.json())};
-+let progRows=[];const currentAuth={rol:'COORDINADOR'};const getSupabaseClient=()=>Promise.resolve(client),getAppToken=()=>'qa-coordinador';
++let progRows=[],progWriteBusy=false;const currentAuth={rol:'COORDINADOR'};const getSupabaseClient=()=>Promise.resolve(client),getAppToken=()=>'qa-coordinador';
 +async function loadProgramming(){window.saved=(window.saved||0)+1;}
 +""".replace('\n+','\n')+opener+"""
 +window.openParts=(key,reserva)=>{progRows=[{reserva,ordenes:[{produccion:'8642595',key_produccion:key}]}];openProgModal(reserva,'8642595',288);};
@@ -75,6 +75,24 @@ try:
    page.keyboard.press('Escape');assert page.locator('dialog').count()==0
    assert not errors,errors
    results.append({'viewport':[width,height],'ok':True,'checks':['real SQL saldo','manual validation' if width==1366 else 'four editable capacity rows','explicit dates/shifts','P1-P4','save disabled at zero','history','Escape','no horizontal overflow','no browser errors']});page.close()
+  # Cover the new response shape without changing the legacy SQL fixture.
+  page=browser.new_page(viewport={'width':390,'height':844})
+  response={'produccion':'ORDEN-QA','original':12,'programada':6,'disponible':6,
+            'por_reserva':{'QA-A':{'original':6,'programada':6,'disponible':0},'QA-B':{'original':6,'programada':0,'disponible':6}},
+            'partes':[{'id_programacion':'qa-a','reserva':'QA-A','identificador':'Parte en A','cantidad':6,'estado':'SIN INICIAR'}]}
+  def shared_rpc(route):
+   assert route.request.post_data_json['name']=='sgp_mecanizado_partes_consultar'
+   route.fulfill(json={'data':response,'error':None})
+  page.route('**/rpc',shared_rpc)
+  page.goto(f'http://127.0.0.1:{server.server_port}/demo');page.wait_for_function('window.ready')
+  for reserve,qty in [('QA-A',['6','6','0']),('QA-B',['6','0','6'])]:
+   page.evaluate('reserve=>window.openParts("QA-SHARED|PANELES_2",reserve)',reserve)
+   page.locator('[data-summary] strong').first.wait_for()
+   assert page.locator('[data-summary] strong').all_text_contents()==qty
+   assert page.get_by_text('Parte en A',exact=True).count()==int(reserve=='QA-A')
+   assert page.locator('[data-save]').is_disabled()==(reserve=='QA-A')
+   page.keyboard.press('Escape')
+  page.close()
   browser.close()
 finally:server.shutdown()
 (OUT/'browser-results.json').write_text(json.dumps({'transport':'local RPC facade to PostgreSQL synthetic fixture, real module','results':results},indent=2)+'\n')

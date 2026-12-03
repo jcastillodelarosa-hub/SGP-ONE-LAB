@@ -47,3 +47,18 @@ test('Recepción separa P1/P2 aunque compartan prioridad semanal y permite busca
  assert.equal(receptionGroupKey(p1),receptionGroupKey({...p1,id_entrega:'otra entrega misma parte'}));
  assert.deepEqual(filterReceptionRows([p1,p2],{search:'8642595-P1'}),[p1]);
 });
+
+import {reservationPartsModel} from '../src/domain/mecanizado-partes.js';
+test('el saldo y el historial corresponden sólo a la reserva activa',()=>{
+const data={original:12,programada:6,disponible:6,por_reserva:{'QA-A':{original:6,programada:6,disponible:0},'QA-B':{original:6,programada:0,disponible:6}},partes:[{reserva:'QA-A',id:'a'},{reserva:'QA-B',id:'b'}]};
+assert.deepEqual(reservationPartsModel(data,'QA-A').partes.map(x=>x.id),['a']);
+const b=reservationPartsModel(data,'QA-B');
+assert.deepEqual([b.original,b.programada,b.disponible,b.partes[0].id],[6,0,6,'b']);
+const part=n=>[{cantidad:n,prioridad:1,fecha:'2026-01-12',turno:'TURNO 1'}];
+assert.equal(validateParts(part(6),b.disponible)[0].cantidad,6);
+assert.throws(()=>validateParts(part(7),b.disponible),/superan/);
+assert.throws(()=>reservationPartsModel(data,'QA'),/verificado/);
+assert.throws(()=>reservationPartsModel({...data,reparto_requiere_revision:true},'QA-B'),/revisión/);
+const old={partes:[],original:10,disponible:4};
+assert.equal(reservationPartsModel(old,'otra'),old);
+});
