@@ -47,3 +47,21 @@ test('escapa fuente y filas, reapertura sin resultados no conserva datos anterio
  ctx.window.ncGlassLoadEvents={};ctx.showNcGlassLoadDetail('ABIERTA');
  assert.equal(elements['#ncNewBody'].innerHTML,'');assert.match(elements['#ncNewTitle'].textContent,/ · 0$/);
 });
+
+test('Semana Progr. usa la semana original de programación, nunca la de producción',()=>{
+ const {ctx,elements}=fixture();
+ const rows=[
+  {consecutivo:'NC-1',semana_maestro:49,semana_prod:50},
+  {consecutivo:'NC-2',semana_maestro:'1',semana_prod:52},
+  {consecutivo:'NC-3',semana_maestro:null,semana_prod:48},
+  {consecutivo:'NC-4',semana_maestro:0,semana_prod:47},
+  {consecutivo:'NC-5',semana_maestro:54,semana_prod:46},
+  {consecutivo:'NC-6',semana_maestro:53,semana_prod:1},
+ ];
+ for(const key of ['NUEVA','FINALIZADA','ABIERTA']){
+  ctx.window.ncGlassLoadEvents={[key]:rows};ctx.showNcGlassLoadDetail(key);
+  assert.match(elements['#ncNewModal thead'].innerHTML,/<th>SEMANA PROGR\.<\/th>/);
+  const rendered=[...elements['#ncNewBody'].innerHTML.matchAll(/<tr><td>[^<]*<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/g)].map(match=>match[1]);
+  assert.deepEqual(rendered,['49','1','—','—','—','53']);
+ }
+});
