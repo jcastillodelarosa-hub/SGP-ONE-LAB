@@ -64,8 +64,8 @@ import { indexReceptionAluminumStates, receptionAluminumStateMeta } from "./src/
 import { initFilePickers } from "./src/ui/file-picker.js";
 import { attachReceptionWeeks, receptionWeekOptions, filterReceptionRows, normalizeReceptionWeek, receptionGroupKey } from "./src/domain/picking-reception-weeks.js";
 import { comparePriority, priorityDepth, groupPriorityRows, splitPriorityPart, validatePriorityAssignments, hasScheduledPriority } from "./src/domain/priority-hierarchy.js";
-import { readNcAluminumWorkbook } from "./src/domain/nc-aluminum-importer.js?v=73";
-import { readNcGlassWorkbook } from "./src/domain/nc-glass-importer.js?v=84";
+import { readNcAluminumWorkbook } from "./src/domain/nc-aluminum-importer.js?v=489";
+import { readNcGlassWorkbook } from "./src/domain/nc-glass-importer.js?v=489";
 
 const machiningMetrics=createReadMetrics({enabled:new URLSearchParams(location.search).get('sgp_perf')==='1'});
 const machiningInFlight=createInFlightReads();
