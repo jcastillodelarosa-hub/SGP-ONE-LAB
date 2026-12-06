@@ -1,9 +1,9 @@
+import {ncHeaderKey as key,ncWorksheetRows} from './nc-workbook-type.js';
 const clean=v=>v==null?"":String(v).trim();
-const key=s=>clean(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ");
 export async function readNcAluminumWorkbook(file){
  const XLSX=await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm");
  const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:false});
- const ws=wb.Sheets[wb.SheetNames[0]]; const data=XLSX.utils.sheet_to_json(ws,{defval:"",raw:true});
+ const data=ncWorksheetRows(XLSX,wb,"aluminio");
  const pick=(r,n)=>{const target=key(n);const k=Object.keys(r).find(x=>key(x)===target);return k?r[k]:""};
  return data.filter(r=>clean(pick(r,"Consecutivo"))).map(r=>({
   consecutivo:clean(pick(r,"Consecutivo")),linea_produccion:clean(pick(r,"Línea Producción")),semana_nc:clean(pick(r,"Semana")),
