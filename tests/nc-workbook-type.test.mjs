@@ -10,6 +10,13 @@ test('valida el formato esperado y rechaza cada cruce',()=>{
  assert.throws(()=>assertNcWorkbookType('vidrio',al),/columnas de NC de Aluminio/);
  assert.throws(()=>assertNcWorkbookType('aluminio',glass),/columnas de NC de Vidrio/);
 });
+test('una semana programada adicional no convierte un Excel de Aluminio en Vidrio',()=>{
+ const actual=[...al,' Semana Prog. '];
+ assert.doesNotThrow(()=>assertNcWorkbookType('aluminio',actual));
+ assert.throws(()=>assertNcWorkbookType('vidrio',actual),/columnas de NC de Aluminio/);
+ assert.throws(()=>assertNcWorkbookType('aluminio',['Consecutivo','Semana Prog.']),/Faltan columnas/);
+ assert.throws(()=>assertNcWorkbookType('aluminio',[...actual,'estado_nc']),/columnas de NC de Vidrio \(estado nc\)/);
+});
 test('no confía en encabezados comunes, mezclados o duplicados',()=>{
  for(const type of ['aluminio','vidrio']){
   assert.throws(()=>assertNcWorkbookType(type,['Consecutivo','Proyecto','Semana']),/Faltan columnas/);
