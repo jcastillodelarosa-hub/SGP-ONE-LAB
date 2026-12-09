@@ -1,3 +1,8 @@
+## 2026-12-09 | NC Aluminio: semana programada sin falso cruce · candidata LAB v490
+
+- «Semana Prog.» es un dato de programación, no evidencia del material. Si el archivo tiene la firma completa de Aluminio, esta columna adicional no lo bloquea. Las firmas reales cruzadas y los archivos incompletos o mezclados siguen rechazándose. Si hay un cruce, el aviso nombra los encabezados que lo activan.
+- Sin cambios en el guardado del servidor, SQL, permisos ni registros. Prueba con encabezados sintéticos y caché actualizada para ambos importadores. El XLSX de la captura no se ha verificado. Preparación aislada; no publicada.
+
 ## 2026-11-26 | Picking: finalizadas por conciliar · candidata LAB v486
 
 - “Por entregar” y “Partidas abiertas” excluyen producciones marcadas FINALIZADA con saldos explícitos de ensamble y empaque en cero. Las que no tienen el movimiento necesario se muestran en “Finalizadas por conciliar”, sin acción de entrega. No se filtra por antigüedad.

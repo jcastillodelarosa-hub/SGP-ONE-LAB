@@ -2,8 +2,9 @@ const clean = value => value == null ? '' : String(value).trim();
 export const ncHeaderKey = value => clean(value).normalize('NFD')
  .replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 
+// Semana Prog identifies a planning week, not the NC material.
 const signatures = {
- aluminio: {label:'Aluminio', required:['consecutivo','estado','referencia','creacion'], identity:['reserva','produccion'], foreign:['estado nc','semana prog','fecha generacion nc']},
+ aluminio: {label:'Aluminio', required:['consecutivo','estado','referencia','creacion'], identity:['reserva','produccion'], foreign:['estado nc','fecha generacion nc']},
  vidrio: {label:'Vidrio', required:['consecutivo','estado nc','semana prog','fecha generacion nc'], identity:['orden','oves','orden sap'], foreign:['estado','referencia','creacion']},
 };
 
@@ -11,9 +12,10 @@ export function assertNcWorkbookType(type, headers) {
  const signature=signatures[type];
  if(!signature)throw new Error('Tipo de NC no admitido.');
  const keys=headers.map(ncHeaderKey).filter(Boolean), observed=new Set(keys);
- if(signature.foreign.some(key=>observed.has(key))){
+ const foreign=signature.foreign.filter(key=>observed.has(key));
+ if(foreign.length){
   const other=type==='aluminio'?'Vidrio':'Aluminio';
-  throw new Error(`El archivo trae columnas de NC de ${other}. Carga el Excel de NC de ${signature.label} en esta ventana.`);
+  throw new Error(`El archivo trae columnas de NC de ${other} (${foreign.join(', ')}). Carga el Excel de NC de ${signature.label} en esta ventana.`);
  }
  const missing=signature.required.filter(key=>!observed.has(key));
  if(!signature.identity.some(key=>observed.has(key)))missing.push(signature.identity.join(' / '));

@@ -1,4 +1,4 @@
-import {ncHeaderKey as key,ncWorksheetRows} from './nc-workbook-type.js';
+import {ncHeaderKey as key,ncWorksheetRows} from './nc-workbook-type.js?v=490';
 const clean=v=>v==null?"":String(v).trim();
 export async function readNcAluminumWorkbook(file){
  const XLSX=await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm");
