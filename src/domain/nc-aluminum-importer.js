@@ -3,9 +3,24 @@ const clean=v=>v==null?"":String(v).trim();
 export async function readNcAluminumWorkbook(file){
  const XLSX=await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm");
  const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:false});
- const data=ncWorksheetRows(XLSX,wb,"aluminio");
+ return parseNcAluminumWorkbook(XLSX,wb);
+}
+
+export function parseNcAluminumWorkbook(xlsx,wb){
+ const data=ncWorksheetRows(xlsx,wb,"aluminio");
  const pick=(r,n)=>{const target=key(n);const k=Object.keys(r).find(x=>key(x)===target);return k?r[k]:""};
- return data.filter(r=>clean(pick(r,"Consecutivo"))).map(r=>({
+ const records=data.filter(r=>clean(pick(r,"Consecutivo")));
+ // Nova+ places its report totals and filters in the Consecutivo column.
+ // Only strip recognized trailing metadata, not a malformed NC within the data.
+ const isFooter=r=>{
+  const id=clean(pick(r,"Consecutivo"));
+  const other=Object.entries(r).filter(([k,v])=>key(k)!=="consecutivo"&&clean(v));
+  if(/^Filtros aplicados:/i.test(id))return other.length===0;
+  return /^Total$/i.test(id)&&other.length>0&&other.every(([k,v])=>
+   ["reserva","peso kg"].includes(key(k))&&Number.isFinite(v));
+ };
+ while(records.length&&isFooter(records.at(-1)))records.pop();
+ return records.map(r=>({
   consecutivo:clean(pick(r,"Consecutivo")),linea_produccion:clean(pick(r,"Línea Producción")),semana_nc:clean(pick(r,"Semana")),
   seccion:clean(pick(r,"Seccion")),creacion:clean(pick(r,"Creación")),fecha_cierre:clean(pick(r,"Fecha Cierre")),
   referencia:clean(pick(r,"Referencia")),acabado:clean(pick(r,"Acabado")),reserva:clean(pick(r,"Reserva")),proyecto:clean(pick(r,"Proyecto")),
