@@ -1,3 +1,7 @@
+## 2026-12-10 | NC Aluminio: omitir pie de Nova+ · candidata LAB v491
+
+- El Excel original se detiene en el registro 271: la fila física 272 contiene «Total», no una NC. Se omite únicamente el pie de totales y filtros al final del archivo. No cambian el bloqueo entre materiales, el servidor ni los registros. Sin publicar.
+
 ## 2026-12-09 | NC Aluminio: semana programada sin falso cruce · candidata LAB v490
 
 - «Semana Prog.» es un dato de programación, no evidencia del material. Si el archivo tiene la firma completa de Aluminio, esta columna adicional no lo bloquea. Las firmas reales cruzadas y los archivos incompletos o mezclados siguen rechazándose. Si hay un cruce, el aviso nombra los encabezados que lo activan.
