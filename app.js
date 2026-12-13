@@ -18,7 +18,7 @@ import {createExportReview} from './src/modules/export-review.js';
 import {openNcGlassTracking} from './src/modules/nc-glass-tracking.js';
 import {openAudit} from './src/modules/picking-audit.js';
 import {filterReceptionRows as filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary} from './src/domain/reception-table.js';
-import {createReceptionColumns} from './src/modules/reception-columns.js';
+import {createReceptionColumns} from './src/modules/reception-columns.js?v=492';
 import {openPartialProgramming} from './src/modules/mecanizado-partes.js';
 import {programmingPartState,programmingPartsPlan,validateProgrammingDestination} from './src/domain/programming-part-selection.js';
 import {saveProgrammingParts} from './src/services/programming-part-selection.js';

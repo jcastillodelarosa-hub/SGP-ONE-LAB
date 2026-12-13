@@ -17,17 +17,34 @@ export function createReceptionColumns({root,onChange}){
   const state=states[table],[,label,numeric]=receptionColumns[table].find(([k])=>k===key),options=receptionOptions(data[table],key,aluminum);
   let draft=state.filters[key]?[...state.filters[key]]:null;
   dialog=document.createElement('dialog');dialog.className='lp-column-menu rec-column-menu';dialog.setAttribute('aria-labelledby','rec-column-title');
-  dialog.innerHTML='<header><b id="rec-column-title">'+esc(label)+'</b><button type="button" data-column-close aria-label="Cerrar menú de columna">×</button></header><details data-menu-section="sort"><summary>Ordenar columna</summary><button type="button" data-column-order="asc">Ascendente · '+(numeric?'menor → mayor':'A → Z')+'</button><button type="button" data-column-order="desc">Descendente · '+(numeric?'mayor → menor':'Z → A')+'</button></details><details data-menu-section="filter" open><summary>Filtrar columna</summary><label>Buscar valores<input type="search" data-column-search></label><div class="lp-column-selection"><button type="button" data-column-reset>Seleccionar todos</button><button type="button" data-column-none>Desmarcar todos</button></div><fieldset><legend>Valores</legend>'+options.map(([valueKey,value])=>'<label data-value-label><input type="checkbox" data-column-value="'+esc(valueKey)+'" '+(draft===null||draft.includes(valueKey)?'checked':'')+'>'+esc(value===null?'Sin dato':value)+'</label>').join('')+'</fieldset><p data-no-values hidden>No hay valores coincidentes.</p></details><footer><button type="button" data-column-cancel>Cancelar</button><button type="button" data-column-apply>Aplicar</button></footer>';
-  root.append(dialog);dialog.showModal();
+  dialog.innerHTML='<header><b id="rec-column-title">'+esc(label)+'</b><button type="button" data-column-close aria-label="Cerrar menú de columna">×</button></header><div class="rec-column-scroll"><details data-menu-section="sort"><summary>Ordenar columna</summary><button type="button" data-column-order="asc">Ascendente · '+(numeric?'menor → mayor':'A → Z')+'</button><button type="button" data-column-order="desc">Descendente · '+(numeric?'mayor → menor':'Z → A')+'</button></details><details data-menu-section="filter" open><summary>Filtrar columna</summary><label>Buscar valores<input type="search" data-column-search></label><div class="lp-column-selection"><button type="button" data-column-reset>Seleccionar todos</button><button type="button" data-column-none>Desmarcar todos</button></div><fieldset><legend>Valores</legend>'+options.map(([valueKey,value])=>'<label data-value-label><input type="checkbox" data-column-value="'+esc(valueKey)+'" '+(draft===null||draft.includes(valueKey)?'checked':'')+'>'+esc(value===null?'Sin dato':value)+'</label>').join('')+'</fieldset><p data-no-values hidden>No hay valores coincidentes.</p></details></div><footer><button type="button" data-column-cancel>Cancelar</button><button type="button" data-column-apply>Aplicar</button></footer>';
+  // The app view uses CSS zoom; position a top-layer dialog in viewport coordinates.
+  const menu=dialog;
+  document.body.append(menu);menu.showModal();
+  const viewport=window.visualViewport;
   const position=()=>{
-   if(!dialog)return;
-   dialog.style.cssText='';
-   if(matchMedia('(min-width:701px)').matches){
-    const rect=button.getBoundingClientRect(),top=Math.max(12,Math.min(rect.bottom+4,innerHeight-640));
-    Object.assign(dialog.style,{margin:'0',left:Math.max(12,Math.min(rect.left,innerWidth-dialog.offsetWidth-12))+'px',top:top+'px',maxHeight:(innerHeight-top-12)+'px'});
-   }
+   if(dialog!==menu||!menu.open)return;
+   const x=viewport?.offsetLeft??0,y=viewport?.offsetTop??0;
+   const width=viewport?.width??window.innerWidth,height=viewport?.height??window.innerHeight;
+   const gap=8;
+   const compact=width<701;
+   Object.assign(menu.style,{maxWidth:Math.max(0,width-2*gap)+'px',maxHeight:Math.max(0,height-2*gap)+'px'});
+   const rect=button.getBoundingClientRect();
+   const bounds=menu.getBoundingClientRect();
+   const left=compact?x+(width-bounds.width)/2:rect.left;
+   const top=compact?y+height-gap-bounds.height:rect.bottom+4;
+   menu.style.left=Math.max(x+gap,Math.min(left,x+width-bounds.width-gap))+'px';
+   menu.style.top=Math.max(y+gap,Math.min(top,y+height-bounds.height-gap))+'px';
   };
-  position();const resize=new AbortController();window.addEventListener('resize',position,{signal:resize.signal});dialog.addEventListener('close',()=>resize.abort(),{once:true});
+  position();
+  const listeners=new AbortController();
+  const opts={signal:listeners.signal};
+  window.addEventListener('resize',position,opts);
+  viewport?.addEventListener('resize',position,opts);
+  viewport?.addEventListener('scroll',position,opts);
+  const size=new ResizeObserver(position);
+  size.observe(menu);
+  menu.addEventListener('close',()=>{listeners.abort();size.disconnect();},{once:true});
   dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
   dialog.onkeydown=event=>{
    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
