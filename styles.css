@@ -2394,6 +2394,13 @@ button.active,[aria-pressed="true"]{border-color:#0865ed}
 .rec-column-menu{box-sizing:border-box}.rec-column-menu [hidden]{display:none!important}.rec-column-menu input[type="search"]{min-width:0;width:100%;box-sizing:border-box}
 .rec-column-menu input[type="search"]{min-height:40px;padding:6px 8px;border:1px solid #cbdcf0;border-radius:6px}
 .rec-column-menu fieldset{max-height:min(24dvh,180px)}.rec-column-menu footer{z-index:1}
+/* Mecanizado / Recepción: fixed actions, one independently scrolling filter body. */
+.rec-column-menu[open]{position:fixed;inset:auto;top:8px;left:8px;margin:0;display:flex;flex-direction:column;width:min(366px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:hidden}
+.rec-column-menu>header,.rec-column-menu>footer{flex:0 0 auto}
+.rec-column-menu>.rec-column-scroll{min-height:0;overflow:auto;overscroll-behavior:contain}
+.rec-column-menu .rec-column-scroll fieldset{max-height:none;overflow:visible}
+.rec-column-menu>footer{position:static;border-top:1px solid #dce6f1}
+.rec-column-menu button:focus-visible,.rec-column-menu summary:focus-visible,.rec-column-menu input:focus-visible{outline:2px solid #1264c8;outline-offset:-2px}
 @media(max-width:700px){.rec-aluminum-cards{grid-template-columns:1fr}.rec-summary-card{padding:12px}.rec-aluminum-card h4{margin-bottom:10px}.rec-summary-heading{gap:6px}.rec-summary-card .rec-summary-metrics{gap:12px}.rec-summary-metrics .metric{flex:1 1 28%}}
 @media(max-width:700px){[data-mach-panel="recepcion"]>.toolbar{grid-template-columns:minmax(0,1fr) 90px}[data-mach-panel="recepcion"]>.toolbar button{min-height:44px}#recClearColumns{grid-column:1/-1}}
 
