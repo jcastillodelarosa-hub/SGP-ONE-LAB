@@ -64,10 +64,56 @@ with sync_playwright() as p:
   for _ in range(35):
    page.keyboard.press('Tab');assert page.evaluate("document.querySelector('.rec-column-menu').contains(document.activeElement)")
   page.locator('[data-column-close]').focus();page.keyboard.press('Shift+Tab');assert page.locator('[data-column-apply]').evaluate('(e)=>e===document.activeElement')
-  page.locator('.rec-column-menu fieldset').evaluate('(e)=>e.scrollTop=200');assert page.locator('.rec-column-menu fieldset').evaluate('(e)=>e.scrollTop')>0
-  page.locator('[data-column-search]').fill('Sistema largo');page.screenshot(path=str(OUT/f'menu-filter-{width}.png'))
   page.keyboard.press('Escape');assert page.locator('.rec-column-menu').count()==0
   assert pending.locator('[data-rec-column="system"]').evaluate('(e)=>e===document.activeElement')
+  # A short screen must scroll the long list, not its actions, even at desktop UI zoom.
+  page.set_viewport_size({'width':width,'height':440})
+  panel=page.locator('[data-mach-panel="recepcion"]')
+  if width==1440:panel.evaluate("(e)=>e.style.zoom='1.5'")
+  menu=page.locator('.rec-column-menu')
+  scroll=menu.locator('.rec-column-scroll')
+  cancel=menu.locator('[data-column-cancel]');apply=menu.locator('[data-column-apply]')
+  def footer_visible():
+   for button in (cancel,apply):
+    assert button.evaluate('''e=>{
+     const r=e.getBoundingClientRect(),v=window.visualViewport;
+     return r.width>0 && r.height>0 && r.left>=v.offsetLeft && r.top>=v.offsetTop &&
+      r.right<=v.offsetLeft+v.width && r.bottom<=v.offsetTop+v.height &&
+      e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }'''),button.inner_text()
+  for action in ('cancel','apply'):
+   column('system');footer_visible()
+   menu.locator('[data-column-none]').click()
+   menu.locator('[data-column-search]').fill('Sistema largo')
+   options=menu.locator('[data-value-label]:visible input')
+   assert options.count()==24
+   last=options.last
+   assert scroll.evaluate('(e)=>e.scrollHeight>e.clientHeight')
+   assert last.evaluate("(e)=>e.getBoundingClientRect().top>=e.closest('.rec-column-scroll').getBoundingClientRect().bottom")
+   footer_before=menu.locator('footer').bounding_box()
+   scroll.hover();page.mouse.wheel(0,2000)
+   page.wait_for_function("(()=>{const e=document.querySelector('.rec-column-scroll');return e.scrollTop>0 && e.scrollHeight-e.clientHeight-e.scrollTop<=1})()")
+   assert last.evaluate("(e)=>e.getBoundingClientRect().bottom<=e.closest('.rec-column-scroll').getBoundingClientRect().bottom")
+   assert menu.locator('footer').bounding_box()==footer_before
+   last_label=last.locator('..').inner_text()
+   last.check()
+   footer_visible()
+   if action=='cancel':
+    cancel.click();assert count()==29
+   else:
+    page.screenshot(path=str(OUT/f'menu-filter-{width}.png'))
+    apply.click();assert count()==1
+    assert last_label in page.locator('#recBody tr').inner_text()
+   assert menu.count()==0
+  column('system');menu.locator('[data-column-reset]').click();apply.click();assert count()==29
+  page.set_viewport_size({'width':width,'height':620})
+  column('system')
+  menu.locator('[data-column-search]').fill('Sistema B')
+  assert menu.locator('[data-value-label]:visible input').count()==1
+  assert scroll.evaluate('(e)=>e.scrollHeight<=e.clientHeight'),scroll.evaluate('(e)=>[innerWidth,innerHeight,e.scrollHeight,e.clientHeight]')
+  footer_visible();cancel.click();assert count()==29
+  if width==1440:panel.evaluate("(e)=>e.style.removeProperty('zoom')")
+  page.set_viewport_size({'width':width,'height':900})
   # Refresh preserves applied filters/order, horizontal position, closes stale drafts.
   column('system');page.locator('[data-column-none]').click();page.locator('[data-column-search]').fill('Sistema B');page.locator('[data-value-label]:visible input').check();page.locator('[data-column-apply]').click()
   page.locator('#recTable').locator('..').evaluate('(e)=>e.scrollLeft=200');before=page.locator('#recTable').locator('..').evaluate('(e)=>e.scrollLeft')
@@ -118,7 +164,7 @@ with sync_playwright() as p:
   assert page.locator('#recPendingWindowsBreakdown').inner_text().startswith('Desglose parcial: ')
   assert not errors,errors
   assert not external,external
-  results.append({'width':width,'synthetic_transport':True,'app_load_render_open_source':True,'external_requests':0,'cards_scope_and_unknowns':True,'combined_empty_cancel_reset_filters':True,'sort_numeric_null_audit_identity':True,'keyboard_escape_focus_scroll':True,'refresh_and_week_race':True,'tracking_failure_audit':True,'physical_totals_1230_800_430':True,'stale_received_tracking_excluded':True,'physical_totals_survive_tracking_failure':True});page.close()
+  results.append({'width':width,'synthetic_transport':True,'app_load_render_open_source':True,'external_requests':0,'cards_scope_and_unknowns':True,'combined_empty_cancel_reset_filters':True,'sort_numeric_null_audit_identity':True,'keyboard_escape_focus_scroll':True,'scroll_reaches_last_option_with_fixed_actions':True,'short_list_does_not_overflow_when_it_fits':True,'refresh_and_week_race':True,'tracking_failure_audit':True,'physical_totals_1230_800_430':True,'stale_received_tracking_excluded':True,'physical_totals_survive_tracking_failure':True});page.close()
  # Smoke-load the whole application unauthenticated, with all external traffic blocked.
  page=browser.new_page();smoke_errors=[];page.on('pageerror',lambda e:smoke_errors.append(str(e)))
  page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
