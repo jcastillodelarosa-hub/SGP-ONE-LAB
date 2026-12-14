@@ -2150,7 +2150,8 @@ window.SGPOperationalLoad=async dates=>{
 window.SGPOperationalCanManage=()=>['ADMINISTRADOR','COORDINADOR','LIDER MECANIZADO','LIDER','LIDER LINEA'].includes(repoRole());
 window.SGPOpenOperationalDetail=args=>openWorkloadDetail({...args,onManage:openProgDay,canManage:window.SGPOperationalCanManage()});
 window.SGPWeeklySchedule=()=>progSchedule;
-window.SGPWeeklyDemand=()=>progRows;
+window.SGPWeeklyDemand=()=>programmingLoadedWeek===null?[]:progRows;
+window.SGPProgrammingLoadedWeek=()=>programmingLoadedWeek;
 // Independent read-only lookup for multi-week dashboard; never mutates the operational progRows selection.
 window.SGPWeeklyDemandForWeeks=async weeks=>{
  const requested=[...new Set((Array.isArray(weeks)?weeks:[]).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=53))];
@@ -2273,12 +2274,39 @@ window.SGPWeeklyPhysicalSaveState=async({id,production,state,expected})=>{
 };
 window.SGPWeeklyAnchor=()=>progCalendarAnchor;
 const progGroupName={1:'OK / Entregadas en sistema',2:'Recibidas sin legalizar',3:'Pendientes por Bodega',4:'Pendientes por Abastecimiento'};
-let programmingRequestSeq=0;
-const deferredProgrammingLoad=latestTask(()=>loadProgramming(),40);
-function scheduleProgrammingLoad(){programmingRequestSeq++;return deferredProgrammingLoad();}
+let programmingRequestSeq=0,programmingLoadedWeek=null,programmingRequestedWeek=null;
+function currentProgrammingWeek(now=new Date()){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en',{timeZone:'America/Bogota',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now).map(({type,value})=>[type,value]));
+ const date=new Date(Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),12));
+ date.setUTCDate(date.getUTCDate()+3-(date.getUTCDay()+6)%7);
+ const jan1=Date.UTC(date.getUTCFullYear(),0,1,12);
+ return 1+Math.floor((date.getTime()-jan1)/604800000);
+}
+function updateProgrammingStatus(message,ready=false){
+ const status=document.querySelector('#progLoadStatus');
+ if(status)status.textContent=message;
+ const layout=document.querySelector('[data-mach-panel="programacion"] .prog-layout');
+ if(layout)layout.hidden=!ready;
+ for(const id of ['progAvailable','progScheduled','progWindows','progGlassAvg']){
+  const metric=document.getElementById(id);if(metric&&!ready)metric.textContent='—';
+ }
+}
 async function loadProgramming(options={}){
- const request=++programmingRequestSeq,token=getAppToken(),week=Number(document.querySelector('#progWeek')?.value)||null;if(!token)return;
- if(options?.invalidateCarry){deferredProgrammingLoad.cancel();machiningCarry.clear();clearMoveSources();}
+ const field=document.querySelector('#progWeek'),token=getAppToken();if(!token||!field)return;
+ const raw=options.fromInput||programmingRequestedWeek===null?field.value.trim():String(programmingRequestedWeek),week=Number(raw);
+ if(!/^\d{1,2}$/.test(raw)||week<1||week>53){
+  field.setAttribute('aria-invalid','true');
+  const previous=programmingLoadedWeek===null?'':' Mostrando semana '+programmingLoadedWeek+'.';
+  updateProgrammingStatus('Escribe una semana del 1 al 53 y pulsa Actualizar.'+previous,programmingLoadedWeek!==null);
+  return;
+ }
+ field.removeAttribute('aria-invalid');
+ const request=++programmingRequestSeq;
+ programmingRequestedWeek=week;
+ if(options.fromInput)field.value=String(week);
+ programmingLoadedWeek=null;
+ updateProgrammingStatus('Consultando semana '+week+'…');
+ if(options?.invalidateCarry){machiningCarry.clear();clearMoveSources();}
  window.dispatchEvent(new Event('sgp:programming-loading'));
  return machiningMetrics.measure('load','programming',async()=>{
   try{
@@ -2293,8 +2321,18 @@ async function loadProgramming(options={}){
    if(a.error||b.error||cv.error||oc.error)throw (a.error||b.error||cv.error||oc.error);
    progRows=a.data||[];progSchedule=b.data||[];progMoves=mv.error?[]:(mv.data||[]);progMovesError=mv.error?'No fue posible comprobar reprogramaciones: '+mv.error.message:'';
    progCoverage=cv.data||[];progOrderCoverage=oc.data||[];progConfirmations=cf.error?[]:(cf.data||[]);
-   machiningMetrics.sync('programming',()=>renderProgramming());window.dispatchEvent(new Event('sgp:programming-loaded'));
-  }catch(error){if(request===programmingRequestSeq&&token===getAppToken()){window.dispatchEvent(new CustomEvent('sgp:programming-error',{detail:{message:error.message||String(error)}}));const pool=document.querySelector('#progPool');if(pool)pool.innerHTML='<p role="alert">No se pudo actualizar Programación: '+escapeHtml(error.message)+'</p>';}}
+   programmingLoadedWeek=week;
+   updateProgrammingStatus('Semana '+week+' consultada.',true);
+   machiningMetrics.sync('programming',()=>renderProgramming());
+   window.dispatchEvent(new CustomEvent('sgp:programming-loaded',{detail:{week}}));
+  }catch(error){if(request===programmingRequestSeq&&token===getAppToken()){
+   programmingLoadedWeek=null;
+   const detail=error.message||String(error);
+   const retry=error.code==='57014'||/statement timeout/i.test(detail)?'La consulta de la semana '+week+' tardó demasiado. Pulsa Actualizar para reintentar.':'No se pudo consultar la semana '+week+'. Pulsa Actualizar para reintentar.';
+   console.warn('Consulta de Programación '+week+':',detail);
+   updateProgrammingStatus(retry);
+   window.dispatchEvent(new CustomEvent('sgp:programming-error',{detail:{message:retry}}));
+  }}
  });
 }
 function glassClass(p){p=Number(p||0);return p>=100?'good':p>=70?'mid':'low'}
@@ -2374,7 +2412,7 @@ function renderProgramming(options={}){
  const coverageFor=(res,part=null)=>progCoverage.find(x=>String(x.reserva)===String(res)&&(part==null||String(x.prioridad_semanal||'')===String(part)))||null;
  const programmedFor=(res,prod=null)=>{if(prod){const oc=progOrderCoverage.filter(x=>String(x.reserva)===String(res)&&String(x.produccion)===String(prod));if(oc.length&&!oc.some(x=>x.estado_orden==='REVISAR'))return Math.max(...oc.map(coverageAmount));const row=progRows.find(r=>String(r.reserva)===String(res)),order=(row?.ordenes||[]).find(o=>String(o.produccion)===String(prod));if(order){const parts=(row?.partes||[]).filter(p=>(p.ordenes||[]).some(o=>String(o.produccion)===String(prod))),covered=parts.reduce((n,p)=>n+Number(coverageFor(res,p.prioridad)?.cantidad_cubierta||0),0),canonical=parts.reduce((n,p)=>n+Number((p.ordenes||[]).find(o=>String(o.produccion)===String(prod))?.cantidad||0),0);if(parts.length&&covered>=parts.reduce((n,p)=>n+Number(p.cantidad||0),0))return Number(order.cantidad||canonical||0)}}return progSchedule.filter(x=>x.estado!=='CANCELADA'&&x.reserva===res&&(!prod||x.produccion===prod)).reduce((n,x)=>n+Number(x.cantidad_programada||0),0)};
  const reserveCoverage=res=>{const cs=progCoverage.filter(x=>String(x.reserva)===String(res));return cs.length?cs.reduce((n,x)=>n+Number(x.cantidad_cubierta||0),0):programmedFor(res)};
- const wk=document.querySelector('#progWeek');if(wk){const selected=wk.value,weeks=[...new Set([...Array.from(wk.options||[],o=>Number(o.value)),...progRows.map(r=>Number(r.semana))].filter(n=>Number.isInteger(n)&&n>=1&&n<=53))].sort((a,b)=>b-a);wk.innerHTML='<option value="">Todas las semanas</option>'+weeks.map(w=>'<option value="'+w+'">Semana '+w+'</option>').join('');wk.value=selected}
+
  const q=(document.querySelector('#progSearch')?.value||'').toLowerCase(),rows=progRows.filter(r=>!q||[r.reserva,r.sistema,r.acabado,JSON.stringify(r.ordenes)].join(' ').toLowerCase().includes(q));
  const enriched=rows.map(r=>{const done=reserveCoverage(r.reserva),left=Math.max(0,Number(r.cantidad)-done),confirmation=progConfirmations.find(c=>String(c.reserva)===String(r.reserva)&&c.estado==='CONFIRMADA_OPERACION'&&Number(c.cantidad_canonica)===Number(r.cantidad));return {...r,_done:done,_left:left,_confirmation:confirmation,_progress:Number(r.cantidad)?Math.min(100,done/Number(r.cantidad)*100):0}});
  const complete=enriched.filter(r=>(r._left<=0&&r._done>0)||r._confirmation),pending=enriched.filter(r=>r._left>0&&!r._confirmation);
@@ -2661,7 +2699,11 @@ async function saveProgramming(){if(progWriteBusy||!progSelection)return;if(Arra
  }
 }
 const c=await getSupabaseClient();let {error}=await c.rpc('sgp_mecanizado_programar',args);if(error&&/schema cache|Could not find the function/i.test(error.message||'')){await new Promise(r=>setTimeout(r,700));({error}=await c.rpc('sgp_mecanizado_programar',args))}if(error){alert(error.message);return}closeProgModal();await loadProgramming({invalidateCarry:true})}
-document.querySelector('#progRefresh')?.addEventListener('click',()=>{deferredProgrammingLoad.cancel();loadProgramming({invalidateCarry:true})});document.querySelector('#progWeek')?.addEventListener('change',scheduleProgrammingLoad);document.querySelector('#progSearch')?.addEventListener('input',latestTask(()=>machiningMetrics.sync('programming-filter',()=>renderProgramming({skipCalendar:true})),40));document.querySelector('#progModalClose')?.addEventListener('click',closeProgModal);document.querySelector('#progCancel')?.addEventListener('click',closeProgModal);document.querySelector('#progSave')?.addEventListener('click',saveProgramming);
+document.querySelector('#progRefresh')?.addEventListener('click',()=>loadProgramming({invalidateCarry:true,fromInput:true}));const programmingWeekInput=document.querySelector('#progWeek');if(programmingWeekInput){
+ programmingWeekInput.value=String(currentProgrammingWeek());
+ programmingWeekInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();document.querySelector('#progRefresh')?.click();}});
+}
+document.querySelector('#progSearch')?.addEventListener('input',latestTask(()=>{if(programmingLoadedWeek!==null)machiningMetrics.sync('programming-filter',()=>renderProgramming({skipCalendar:true}));},40));document.querySelector('#progModalClose')?.addEventListener('click',closeProgModal);document.querySelector('#progCancel')?.addEventListener('click',closeProgModal);document.querySelector('#progSave')?.addEventListener('click',saveProgramming);
 
 document.querySelectorAll('[data-mach-tab]').forEach(b=>b.onclick=()=>{if(b.dataset.machTab==='opt-digital'&&!optDigitalHost.canOpen())return;document.querySelectorAll('[data-mach-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('[data-mach-panel]').forEach(x=>x.hidden=x.dataset.machPanel!==b.dataset.machTab);if(b.dataset.machTab==='recepcion')loadReception();if(b.dataset.machTab==='faltantes')loadMissing();if(b.dataset.machTab==='programacion')loadProgramming();if(b.dataset.machTab==='proceso')loadProductionBoard();if(b.dataset.machTab==='novedades')loadNovelties();if(b.dataset.machTab==='opt-digital')optDigitalHost.open()});
 document.querySelectorAll('input[name="recCompleteChoice"]').forEach(x=>x.addEventListener('change',()=>{const incomplete=x.checked&&x.value==='NO';document.querySelector('#recMissingSection').hidden=!incomplete;if(incomplete&&recMissingDraft.length===0){recMissingDraft.push({perfil:'',cantidad:1,longitud:'',observacion:''});renderMissingEditor()}if(!incomplete){recMissingDraft=[];renderMissingEditor()}}));
