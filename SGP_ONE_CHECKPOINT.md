@@ -1,3 +1,9 @@
+## 2026-12-14 | Mecanizado → Programación → Reservas · candidata LAB v493
+
+- Captura original: la opción «Todas las semanas» enviaba `p_semana:null` y la actualización reportó timeout. Campo numérico 1–53 al estilo de Recepción, con semana ISO de Bogotá al abrir; Actualizar o Enter confirma. Las lecturas de reservas y cobertura (reserva y orden) siempre reciben la semana válida. Vacío/inválido no consulta. La agenda, movimientos y catálogos compartidos conservan sus contratos.
+- La vista distingue carga/error del resultado aplicable; respuestas atrasadas no reemplazan otra semana. Sigue vigente el comparativo multisemana de Resumen. No se cambiaron RPC, límites, programación guardada, permisos, Gateway o Recepción.
+- Base main `b06ae9932765e990a0ec0dd50c8b8a160152c8a2`. Chromium 1440 y 390, datos sintéticos con fallo/reintento y concurrencia; 38 pruebas focalizadas Node y verificación de release. No prueba latencia productiva. Siguiente paso: publicación LAB autorizada y validación autenticada de 50/51 sin escrituras.
+
 ## 2026-12-10 | NC Aluminio: omitir pie de Nova+ · candidata LAB v491
 
 - El Excel original se detiene en el registro 271: la fila física 272 contiene «Total», no una NC. Se omite únicamente el pie de totales y filtros al final del archivo. No cambian el bloqueo entre materiales, el servidor ni los registros. Sin publicar.
