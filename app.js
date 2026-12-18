@@ -9,6 +9,7 @@ import {accessoryAlertsMarkup,mountAccessoryAlertConfig} from './src/modules/acc
 import {ncGlassOrigin,ncGlassOriginSource} from './src/domain/nc-glass-origin.js';
 import {createOptDigitalHost} from './src/modules/opt-digital.js';
 import {mountLineGoalsConfig} from './src/modules/line-turn-goals-config.js';
+import {glassReportPart} from './src/domain/glass-location-analysis.js';
 import {mountGlassLocationAnalysis} from './src/modules/glass-location-analysis.js';
 import {glassStates,glassInsightQuantity,glassRackAppearance} from './src/domain/glass-explorer-states.js';
 import {mountGlassPreparation} from './src/modules/glass-preparation.js?v=487';
@@ -980,7 +981,7 @@ function renderGlassEfficiencyTree(){
  const reservations=new Map();
  visibleGlassEfficiencyRows().forEach(source=>{
   const meta=glassReportMetadata.get(String(source.key_produccion));
-  const r=meta?{...source,parte:meta.prioridad??meta.prioridad_programacion??'SIN PARTE'}:source;
+  const r={...source,parte:glassReportPart(source,meta)||'SIN PARTE'};
   const key=String(r.key_produccion||''),res=String(r.reserva||'SIN RESERVA').split(',')[0].trim(),pos=String(r.posicion||'SIN UBICACIÓN'),part=String(r.parte||'SIN PARTE');
   if(!reservations.has(res))reservations.set(res,new Map());
   const orders=reservations.get(res);
@@ -1014,7 +1015,7 @@ function renderGlassEfficiencyTree(){
   html.push('<details class="glass-efficiency-reservation"><summary><span class="glass-efficiency-reservation-title"><strong>'+heading+'</strong><small>'+priorityLabel+'</small></span><span>'+selected.length+' órdenes · '+windows+' ventanas · '+reserveRacks+' burros · '+sum.toLocaleString('es-CO')+' vidrios preparados</span></summary><div class="glass-efficiency-parts">'+partsHtml+'</div></details>');
  });
  target.innerHTML=html.join('')||'<p class="empty">No hay órdenes para los filtros seleccionados.</p>';
- const reportRows=visibleGlassEfficiencyRows().filter(r=>selectedKeys.has(String(r.key_produccion||''))).map(r=>{const meta=glassReportMetadata.get(String(r.key_produccion));return meta?{...r,parte:meta.prioridad??meta.prioridad_programacion??'SIN PARTE'}:r;});
+ const reportRows=visibleGlassEfficiencyRows().filter(r=>selectedKeys.has(String(r.key_produccion||''))).map(r=>{const meta=glassReportMetadata.get(String(r.key_produccion));return {...r,parte:glassReportPart(r,meta)||'SIN PARTE'};});
  const totals=glassLocationSummary(reportRows);
  for(const [id,key] of [['lrPrepared','prepared'],['lrNovelty','novelty'],['lrTransfer','transfer'],['lrOther','other'],['lrRacks','racks'],['lrMixed','mixed']])if(els[id])els[id].textContent=totals[key].toLocaleString('es-CO');
  const level=document.querySelector('#glassReportLevel')?.value||'reservations';
