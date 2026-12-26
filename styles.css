@@ -3028,6 +3028,11 @@ table.glass-burro-table th:not(:first-child){width:36%}
 /* LAB v494 · Recepción: weekly summary above, local totals for each table. */
 [data-mach-panel="recepcion"] .rec-list-heading{gap:12px;flex-wrap:wrap}
 .rec-list-title{flex:1;min-width:0}
+.rec-copy-controls{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
+.rec-copy-controls button{min-height:40px;padding:8px 12px;border:1px solid #bad3f3;border-radius:8px;background:#fff;color:#103b73;font-size:13px;font-weight:700;white-space:nowrap}
+.rec-copy-controls button:not(:disabled):hover{background:#eaf2fb}
+.rec-copy-controls [role="status"]{font-size:12px;color:#154b86;max-width:240px;overflow-wrap:anywhere}
+.rec-copy-controls [role="status"]:empty{display:none}
 .rec-filter-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;min-width:200px;padding:8px 14px;border:1px solid #bad3f3;border-radius:10px;background:#e4efff;color:#154b86;font-size:12px}
 .rec-filter-total>span:first-child{flex:0 0 100%;font-size:10px;font-weight:800;letter-spacing:.05em}
 .rec-filter-total>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px}
@@ -3046,7 +3051,7 @@ table.glass-burro-table th:not(:first-child){width:36%}
 .rec-breakdown-values{display:flex;flex:1 1 220px;align-items:center;gap:6px;flex-wrap:wrap;max-height:112px;overflow:auto;min-width:0;font-size:12px;overscroll-behavior:contain}
 .rec-breakdown-chip{display:inline-block;padding:5px 9px;border-radius:20px;background:#eaf2fb;color:#173b6c;font-size:12px;font-weight:700;max-width:100%;overflow-wrap:anywhere}
 .rec-breakdown-chip.rec-type-proyecto{background:#dbeafe;color:#1e40af}.rec-breakdown-chip.rec-type-retail{background:#dcfce7;color:#166534}.rec-breakdown-chip.rec-type-mixto{background:#fef3c7;color:#92400e}
-@media(max-width:700px){.rec-list-title,.rec-filter-total{flex:1 1 100%;min-width:0}.rec-breakdown-body{align-items:flex-start}.rec-breakdown-body>label{flex:1 1 100%}.rec-breakdown-values{flex:1 1 100%}}
+@media(max-width:700px){.rec-copy-controls{align-items:flex-start}.rec-list-title,.rec-filter-total{flex:1 1 100%;min-width:0}.rec-breakdown-body{align-items:flex-start}.rec-breakdown-body>label{flex:1 1 100%}.rec-breakdown-values{flex:1 1 100%}}
 
 /* Approved B: common window hierarchy. Presentation only; no state selectors. */
 :root{

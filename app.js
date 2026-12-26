@@ -17,7 +17,7 @@ import {glassLocationDetailMarkup} from './src/modules/glass-location-detail.js'
 import {createExportReview} from './src/modules/export-review.js';
 import {openNcGlassTracking} from './src/modules/nc-glass-tracking.js';
 import {openAudit} from './src/modules/picking-audit.js';
-import {filterReceptionRows as filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary,receptionFilteredSummary,receptionColumns} from './src/domain/reception-table.js?v=494';
+import {filterReceptionRows as filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary,receptionFilteredSummary,receptionColumns,receptionReservationIds} from './src/domain/reception-table.js?v=496';
 import {createReceptionColumns} from './src/modules/reception-columns.js?v=494';
 import {openPartialProgramming} from './src/modules/mecanizado-partes.js';
 import {programmingPartState,programmingPartsPlan,validateProgrammingDestination} from './src/domain/programming-part-selection.js';
@@ -2005,11 +2005,14 @@ function showOpsChangeDetail(rows,title){rows=rows||[];document.querySelector('#
 
 // Persistent getAppToken already defined above.
 function getAppUser(){try{const t=getAppToken();return t?{username:(currentAuth?.usuario||document.querySelector("#authUser")?.value||"")} : null}catch{return null}}
-let recRows=[],recCurrent=null,recMissingDraft=[],recAluminumStateIndex=new Map(),recLoadSequence=0,recLoadedWeek=null,recRequestedWeek=null,recHasLoaded=false;
+let recRows=[],recCurrent=null,recMissingDraft=[],recAluminumStateIndex=new Map(),recLoadSequence=0,recLoadedWeek=null,recRequestedWeek=null,recHasLoaded=false,recCopyReady=false;
 const recColumns=createReceptionColumns({root:document.querySelector('[data-mach-panel="recepcion"]'),onChange:renderReception});
 async function loadReception(){
  const token=getAppToken();if(!token)return;
  const sequence=++recLoadSequence;
+ recCopyReady=false;
+ document.querySelectorAll('[data-rec-copy]').forEach(button=>button.disabled=true);
+ document.querySelectorAll('[data-rec-copy-status]').forEach(status=>status.textContent='');
  const week=Number(document.querySelector('#recWeek')?.value)||null;
  recColumns.close(false);
  if(week!==recRequestedWeek){recColumns.reset();recRequestedWeek=week;}
@@ -2023,7 +2026,7 @@ async function loadReception(){
  if(sequence!==recLoadSequence)return;
  if(reception.error)throw reception.error;
  recRows=Array.isArray(reception.data)?reception.data:[];
- recLoadedWeek=week;recHasLoaded=true;
+ recLoadedWeek=week;recHasLoaded=true;recCopyReady=true;
  const trackingOk=!tracking.error&&Array.isArray(tracking.data?.rows);
  recAluminumStateIndex=indexReceptionAluminumStates(trackingOk?tracking.data.rows:[]);
  // Tipo de reserva: usar la misma fuente autorizada de Seguimiento de Aluminio.
@@ -2059,6 +2062,21 @@ function receptionTypeBadge(r){
  return '<span class="rec-type-badge rec-type-'+tipo.toLowerCase().replace(' ','-')+'">'+tipo+'</span>';
 }
 function renderReceptionFilteredTable(kind,visible,base,source){
+ const copyButton=document.querySelector('[data-rec-copy="'+kind+'"]');
+ const copyStatus=document.querySelector('[data-rec-copy-status="'+kind+'"]');
+ const ids=receptionReservationIds(visible);
+ copyButton.disabled=!recCopyReady||ids.length===0;
+ copyStatus.textContent='';
+ const copy=async()=>{
+  if(copyButton.disabled)return;
+  try{
+   await navigator.clipboard.writeText(ids.join('\n'));
+   if(copyButton.onclick===copy&&!copyButton.disabled)copyStatus.textContent=ids.length+' '+(ids.length===1?'reserva copiada':'reservas copiadas');
+  }catch{
+   if(copyButton.onclick===copy&&!copyButton.disabled)copyStatus.textContent='No se pudo copiar. Revisa el permiso del portapapeles.';
+  }
+ };
+ copyButton.onclick=copy;
  const group=document.querySelector('[data-rec-group="'+kind+'"]');
  const filtered=receptionFilteredSummary(visible,source,recAluminumStateIndex,group.value);
  const baseline=receptionFilteredSummary(base,source,recAluminumStateIndex,group.value);
