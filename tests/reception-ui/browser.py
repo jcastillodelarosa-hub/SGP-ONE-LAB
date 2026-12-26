@@ -20,6 +20,19 @@ with sync_playwright() as p:
   page.route('**/*',route);page.goto(origin+'/tests/reception-ui/fixture.html');page.wait_for_function('window.ready===true')
   pending=page.locator('#recTable');received=page.locator('#recReceivedBody').locator('..')
   count=lambda:page.locator('#recBody [data-receive]').count()
+  # Static Acción header shares the filter-label typography and alignment without a filter.
+  for table in (pending,received):
+   assert table.locator('thead .rec-action-label').inner_text()=='Acción'
+   assert table.locator('thead th:last-child button').count()==0
+   assert table.locator('thead th:last-child').get_attribute('scope')=='col'
+   assert table.locator('thead').evaluate("""head=>{
+     const a=head.querySelector('.rec-action-label'),b=head.querySelector('[data-rec-column="system"]');
+     const sa=getComputedStyle(a),sb=getComputedStyle(b);
+     const ra=a.getBoundingClientRect(),rb=b.getBoundingClientRect();
+     return ['color','fontSize','fontWeight','fontFamily','textTransform','letterSpacing'].every(k=>sa[k]===sb[k]) &&
+       Math.abs((ra.top+ra.bottom)-(rb.top+rb.bottom))<2 && Math.abs(ra.height-rb.height)<1;
+   }"""),'Acción typography and alignment must match other headers'
+
   def column(key,table=pending,section='filter'):
    table.locator('[data-rec-column="'+key+'"]').click()
    if section=='sort':page.locator('[data-menu-section="sort"] > summary').click()
