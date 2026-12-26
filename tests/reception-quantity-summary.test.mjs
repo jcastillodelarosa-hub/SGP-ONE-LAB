@@ -55,3 +55,31 @@ test('Recepción: sin identidad no ofrece conciliación numérica falsa',()=>{
  const summary=receptionQuantitySummary([...rows,{reserva:' ',cantidad:4,estado:'RECIBIDA'}],states);
  assert.equal(summary.unidentified,1);assert.equal(summary.total.windows,null);assert.equal(summary.received.windows,null);assert.equal(summary.pending.windows,null);
 });
+
+test('sumatoria local: 97 -> 86 y combinación por tipo; grupos no duplican reservas', async()=>{
+ const {receptionFilteredSummary,filterReceptionRows}=await import('../src/domain/reception-table.js');
+ const rows=[9,9,10,8,29,5,4,12,2,9].map((cantidad,i)=>({reserva:'QA'+i,cantidad,semana_prog:52,sistema:i<8?'A':i===8?'B':'C',tipo_reserva:[2,3,4,9].includes(i)?'RETAIL':'PROYECTO',estado:'PENDIENTE',acabado:i<5?'BLANCO':'NEGRO'}));
+ const states=new Map(),all=receptionFilteredSummary(rows,rows,states);
+ assert.equal(all.windows,97);assert.equal(all.reservations,10);
+ const filtered=filterReceptionRows(rows,{filters:{system:['"A"']},sort:null},states);
+ const result=receptionFilteredSummary(filtered,rows,states);
+ assert.equal(result.windows,86);assert.equal(result.reservations,8);
+ assert.deepEqual(result.groups.map(g=>[g.label,g.windows,g.reservations]),[['PROYECTO',39,5],['RETAIL',47,3]]);
+ const combined=filterReceptionRows(rows,{filters:{system:['"A"'],type:['"RETAIL"']},sort:'quantity',direction:'desc'},states);
+ assert.equal(receptionFilteredSummary(combined,rows,states).windows,47);
+ assert.equal(receptionFilteredSummary([],rows,states).windows,0);
+ assert.equal(receptionFilteredSummary(rows,rows,states,'system').groups.reduce((n,g)=>n+g.windows,0),97);
+});
+test('sumatoria no oculta conflictos ni cuenta una reserva repetida dos veces',async()=>{
+ const {receptionFilteredSummary}=await import('../src/domain/reception-table.js');
+ const a={reserva:'QA',cantidad:8,sistema:'A',tipo_reserva:'RETAIL',estado:'PENDIENTE'};
+ const b={...a,sistema:'B'};
+ const c={reserva:'QB',cantidad:3,sistema:'C',estado:'PENDIENTE'};
+ let source=[a,b,c];
+ const r=receptionFilteredSummary([a,b,c],source,new Map(),'system');
+ assert.equal(r.windows,11);assert.equal(r.reservations,2);
+ assert.deepEqual(r.groups.map(g=>[g.label,g.windows]),[['C',3],['MIXTO / por confirmar',8]]);
+ assert.equal(receptionFilteredSummary([a],[a,{...b,cantidad:12}],new Map()).windows,null);
+ assert.equal(receptionFilteredSummary([a],[a,{...a,estado:'RECIBIDA'}],new Map()).windows,null);
+ assert.equal(receptionFilteredSummary([{reserva:'',cantidad:4}],[{reserva:'',cantidad:4}],new Map()).windows,null);
+});

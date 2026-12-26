@@ -1,6 +1,6 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recepción · QA sintético</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/src/modules/lp01-followup.css"><style>body{margin:0;padding:16px;box-sizing:border-box}main{max-width:1440px;margin:auto;min-width:0}.qa-label{color:#475569;font-size:12px}</style><main><p class="qa-label">QA AISLADO · DATOS SINTÉTICOS · SIN CONEXIÓN PRODUCTIVA</p><div id="fixture"></div></main>
 <script type="module">
-import {filterReceptionRows as filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary} from '/src/domain/reception-table.js';
+import {filterReceptionRows as filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary,receptionFilteredSummary,receptionColumns} from '/src/domain/reception-table.js';
 import {createReceptionColumns} from '/src/modules/reception-columns.js';
 import {indexReceptionAluminumStates,receptionAluminumStateMeta} from '/src/domain/reception-aluminum-state.js';
 const html=new DOMParser().parseFromString(await (await fetch('/index.html')).text(),'text/html');
@@ -40,7 +40,7 @@ const transport={rpc:async(name,args)=>{
  return {data:{rows:tracking}};
 }};
 window.calls=[];
-window.qa=new Function('filterReceptionTableRows','receptionAluminumSummary','receptionQuantitySummary','createReceptionColumns','indexReceptionAluminumStates','receptionAluminumStateMeta','escapeHtml','getAppToken','getSupabaseClient','renderMissingEditor',code+';return {loadReception,renderReception};')(filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary,createReceptionColumns,indexReceptionAluminumStates,receptionAluminumStateMeta,escapeHtml,()=> 'synthetic-token',async()=>transport,()=>{});
+window.qa=new Function('filterReceptionTableRows','receptionAluminumSummary','receptionQuantitySummary','receptionFilteredSummary','receptionColumns','createReceptionColumns','indexReceptionAluminumStates','receptionAluminumStateMeta','escapeHtml','getAppToken','getSupabaseClient','renderMissingEditor',code+';return {loadReception,renderReception};')(filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary,receptionFilteredSummary,receptionColumns,createReceptionColumns,indexReceptionAluminumStates,receptionAluminumStateMeta,escapeHtml,()=> 'synthetic-token',async()=>transport,()=>{});
 qa.failTracking=value=>failTracking=value;qa.delay=value=>delayWeek=value;qa.release=()=>release?.();
 qa.summaryCase=value=>summaryCase=value;
 // Reuse the actual production binding statements for week/search/refresh.

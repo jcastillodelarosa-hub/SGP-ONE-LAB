@@ -1,3 +1,9 @@
+## 2026-12-26 | Mecanizado → Recepción · candidata LAB v494
+
+- Aprobado el diseño integrado: el resumen superior conserva semana y búsqueda general; los filtros de columna afectan exclusivamente su tabla (pendientes/recibidas), con total filtrado, cantidad base, número de reservas y desglose plegable por cualquier columna existente. Los filtros y órdenes siguen independientes; limpiar filtro local no cambia el otro listado.
+- Se cuentan reservas únicas, reutilizando identidad y cantidad de la fuente. Un conflicto de cantidad/recepción o identidad ausente no se convierte en cero; una clasificación múltiple agrupa una vez como MIXTO / por confirmar. Sin nuevas RPC, SQL, permisos ni movimientos.
+- Base main `d2d4d842baf0b5ce668c166b624e71749114d8b7`. Pruebas de dominio focalizadas y verificación de release ejecutadas; navegador PC/móvil se valida con CI sintético (Chromium local no disponible). No afirmar publicación hasta comprobar workflow y versión alojada.
+
 ## 2026-12-14 | Mecanizado → Programación → Reservas · candidata LAB v493
 
 - Captura original: la opción «Todas las semanas» enviaba `p_semana:null` y la actualización reportó timeout. Campo numérico 1–53 al estilo de Recepción, con semana ISO de Bogotá al abrir; Actualizar o Enter confirma. Las lecturas de reservas y cobertura (reserva y orden) siempre reciben la semana válida. Vacío/inválido no consulta. La agenda, movimientos y catálogos compartidos conservan sus contratos.

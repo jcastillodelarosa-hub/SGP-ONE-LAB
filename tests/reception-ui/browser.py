@@ -39,10 +39,19 @@ with sync_playwright() as p:
   assert page.locator('[data-value-label]:visible').count()==1
   page.locator('[data-value-label]:visible input').check();page.locator('[data-column-cancel]').click();assert count()==29
   column('system');page.locator('[data-column-none]').click();page.locator('[data-column-search]').fill('Sistema A');page.locator('[data-value-label]:visible input').check();page.locator('[data-column-apply]').click();assert count()==3
-  assert 'Resultados filtrados' in page.locator('#recSummaryScope').inner_text()
+  assert 'Listado semanal' in page.locator('#recSummaryScope').inner_text()
+  assert page.locator('#recPendingWindows').inner_text()=='Por confirmar'
+  assert page.locator('[data-rec-total="pending"]').inner_text()=='15 und'
+  assert page.locator('[data-rec-total="received"]').inner_text()=='10 und'
+  assert 'de 29 reservas' in page.locator('[data-rec-count-base="pending"]').inner_text()
+  assert 'PROYECTO · 15 und' in page.locator('[data-rec-groups="pending"]').inner_text()
+  page.locator('[data-rec-group="pending"]').select_option('system')
+  assert 'Sistema A · 15 und' in page.locator('[data-rec-groups="pending"]').inner_text()
+  page.locator('[data-rec-group="pending"]').select_option('type')
   assert 'filtro activo' in pending.locator('[data-rec-column="system"]').get_attribute('aria-label')
   column('quantity');page.locator('[data-column-none]').click();page.locator('[data-column-value="0"]').check();page.locator('[data-column-apply]').click();assert count()==1
   assert page.locator('#recBody [data-receive]').get_attribute('data-receive')=='R300'
+  assert page.locator('[data-rec-total="pending"]').inner_text()=='0 und'
   # Empty selection is not interpreted as all; other table remains visible.
   column('quantity');page.locator('[data-column-none]').click();page.locator('[data-column-apply]').click();assert count()==0
   assert page.locator('#recReceivedBody [data-receive]').count()==2
@@ -151,6 +160,14 @@ with sync_playwright() as p:
   assert page.locator('#recReceivedWindows').inner_text()=='800'
   assert page.locator('#recPendingWindows').inner_text()=='430'
   assert page.locator('#recPendingWindowsBreakdown').inner_text()=='Bodega 30 + Abastecimiento 400'
+  assert page.locator('[data-rec-total="pending"]').inner_text()=='430 und'
+  assert page.locator('[data-rec-total="received"]').inner_text()=='800 und'
+  column('quantity');page.locator('[data-column-none]').click();page.locator('[data-column-value="30"]').check();page.locator('[data-column-apply]').click()
+  assert page.locator('[data-rec-total="pending"]').inner_text()=='30 und'
+  assert page.locator('#recPendingWindows').inner_text()=='430'
+  assert page.locator('[data-rec-total="received"]').inner_text()=='800 und'
+  page.locator('[data-rec-clear="pending"]').click()
+  assert page.locator('[data-rec-total="pending"]').inner_text()=='430 und'
   assert page.locator('[data-rec-state="PENDIENTE_BODEGA"] [data-rec-windows]').inner_text()=='330'
   assert page.locator('#recQuantityNotice').is_hidden()
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

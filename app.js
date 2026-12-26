@@ -17,8 +17,8 @@ import {glassLocationDetailMarkup} from './src/modules/glass-location-detail.js'
 import {createExportReview} from './src/modules/export-review.js';
 import {openNcGlassTracking} from './src/modules/nc-glass-tracking.js';
 import {openAudit} from './src/modules/picking-audit.js';
-import {filterReceptionRows as filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary} from './src/domain/reception-table.js';
-import {createReceptionColumns} from './src/modules/reception-columns.js?v=492';
+import {filterReceptionRows as filterReceptionTableRows,receptionAluminumSummary,receptionQuantitySummary,receptionFilteredSummary,receptionColumns} from './src/domain/reception-table.js?v=494';
+import {createReceptionColumns} from './src/modules/reception-columns.js?v=494';
 import {openPartialProgramming} from './src/modules/mecanizado-partes.js';
 import {programmingPartState,programmingPartsPlan,validateProgrammingDestination} from './src/domain/programming-part-selection.js';
 import {saveProgrammingParts} from './src/services/programming-part-selection.js';
@@ -2058,6 +2058,36 @@ function receptionTypeBadge(r){
  const tipo=raw==='PROYECTO'?'PROYECTO':raw==='RETAIL'?'RETAIL':raw==='MIXTO'?'MIXTO':'SIN DATO';
  return '<span class="rec-type-badge rec-type-'+tipo.toLowerCase().replace(' ','-')+'">'+tipo+'</span>';
 }
+function renderReceptionFilteredTable(kind,visible,base,source){
+ const group=document.querySelector('[data-rec-group="'+kind+'"]');
+ const filtered=receptionFilteredSummary(visible,source,recAluminumStateIndex,group.value);
+ const baseline=receptionFilteredSummary(base,source,recAluminumStateIndex,group.value);
+ const format=value=>new Intl.NumberFormat('es-CO').format(value);
+ const quantity=value=>value===null?'Por confirmar':format(value)+' und';
+ const states=recColumns.states[kind],active=Object.keys(states.filters).length>0;
+ const target=document.querySelector('[data-rec-total="'+kind+'"]');
+ target.textContent=recHasLoaded?quantity(filtered.windows):'—';
+ target.classList.toggle('rec-count-unknown',filtered.windows===null);
+ document.querySelector('[data-rec-base="'+kind+'"]').textContent=active?'de '+(baseline.windows===null?'total por confirmar':format(baseline.windows)):'';
+ document.getElementById(kind==='pending'?'recPendingLabel':'recReceivedLabel').textContent=format(filtered.reservations);
+ document.querySelector('[data-rec-count-base="'+kind+'"]').textContent=active?'de '+format(baseline.reservations)+' reservas':'reservas';
+ const filterHost=document.querySelector('[data-rec-filters="'+kind+'"]');
+ filterHost.hidden=!active;
+ filterHost.querySelector('[data-rec-filter-labels]').textContent=receptionColumns[kind].filter(([key])=>Object.hasOwn(states.filters,key)).map(([key,label])=>{
+  const values=states.filters[key].map(value=>JSON.parse(value)).map(value=>value===null?'Sin dato':String(value));
+  return label+': '+(values.length===0?'Ninguno':values.length===1?values[0]:values.length+' seleccionados');
+ }).join(' · ');
+ filterHost.querySelector('[data-rec-clear]').onclick=()=>recColumns.clearFilters(kind);
+ group.onchange=()=>renderReception();
+ const chips=document.querySelector('[data-rec-groups="'+kind+'"]');chips.replaceChildren();
+ for(const item of filtered.groups){
+  const chip=document.createElement('span');chip.className='rec-breakdown-chip';
+  if(group.value==='type'&&['PROYECTO','RETAIL','MIXTO'].includes(item.label))chip.classList.add('rec-type-'+item.label.toLowerCase());
+  chip.textContent=item.label+' · '+quantity(item.windows);
+  chip.title=format(item.reservations)+' reservas';chips.append(chip);
+ }
+ if(!filtered.groups.length)chips.textContent=recHasLoaded?'Sin resultados':'Sin consulta';
+}
 function renderReception(){
  const q=(document.querySelector('#recSearch')?.value||'').toLowerCase(),
  searched=recRows.filter(r=>!q||String(r.reserva).toLowerCase().includes(q)),
@@ -2066,12 +2096,12 @@ function renderReception(){
  pending=rows.filter(r=>r.estado!=='RECIBIDA'),
  received=rows.filter(r=>r.estado==='RECIBIDA');
  recColumns.update(tableRows,recAluminumStateIndex);
- const summary=receptionAluminumSummary(rows,recAluminumStateIndex),format=value=>new Intl.NumberFormat('es-CO').format(value);
+ const summary=receptionAluminumSummary(searched,recAluminumStateIndex),format=value=>new Intl.NumberFormat('es-CO').format(value);
  document.querySelector('#recAluminumCards').innerHTML=[['PENDIENTE_BODEGA','Pend. bodega','warehouse'],['PENDIENTE_ABASTECIMIENTO','Pend. abastecimiento','supply'],['ALUMINIO_ENTREGADO','Aluminio entregado','delivered']].map(([key,label,color])=>{
   const card=summary.cards[key];
   return '<article class="rec-aluminum-card rec-card-'+color+'" data-rec-state="'+key+'"><h4><span aria-hidden="true"></span>'+label+'</h4><div class="rec-card-counts"><div><strong data-rec-reservations>'+format(card.reservations)+'</strong><span>reservas</span></div><div><strong data-rec-windows'+(card.windows===null?' class="rec-count-unknown"':'')+'>'+(card.windows===null?'Por confirmar':format(card.windows))+'</strong><span>ventanas según listado</span></div></div></article>';
  }).join('');
- const quantities=receptionQuantitySummary(rows,recAluminumStateIndex);
+ const quantities=receptionQuantitySummary(searched,recAluminumStateIndex);
  for(const [id,metric] of [['recTotalWindows',quantities.total],['recReceivedWindows',quantities.received],['recPendingWindows',quantities.pending]]){
   const target=document.getElementById(id);target.textContent=metric.windows===null?'Por confirmar':format(metric.windows);target.classList.toggle('rec-count-unknown',metric.windows===null);
  }
@@ -2079,17 +2109,17 @@ function renderReception(){
  document.querySelector('#recPendingWindowsBreakdown').textContent=(quantities.unclassifiedPending||quantities.deliveredWithoutReception||quantities.conflictingReception||quantities.unidentified?'Desglose parcial: ':'')+'Bodega '+quantityText(quantities.warehouse)+' + Abastecimiento '+quantityText(quantities.supply);
  const quantityIssues=[quantities.unclassifiedPending?quantities.unclassifiedPending+' reservas pendientes sin estado de aluminio inequívoco.':'',quantities.deliveredWithoutReception?quantities.deliveredWithoutReception+' reservas con aluminio entregado, pero sin recepción registrada.':'',quantities.conflictingReception?quantities.conflictingReception+' reservas con recepción contradictoria; totales por confirmar.':'',quantities.unidentified?quantities.unidentified+' filas sin identidad; totales por confirmar.':'',quantities.total.unknownQuantities?quantities.total.unknownQuantities+' reservas con cantidad por confirmar.':''];
  const quantityNotice=document.querySelector('#recQuantityNotice');quantityNotice.textContent=quantityIssues.filter(Boolean).join(' ');quantityNotice.hidden=!quantityNotice.textContent;
- document.querySelector('#recSummaryScope').textContent=(recHasLoaded?(recLoadedWeek?'Semana '+recLoadedWeek:'Todas las semanas cargadas'):'Sin consulta')+' · '+(q||recColumns.active()?'Resultados filtrados':'Listado completo')+' · '+summary.reservations+' reservas';
+ document.querySelector('#recSummaryScope').textContent=(recHasLoaded?(recLoadedWeek?'Semana '+recLoadedWeek:'Todas las semanas cargadas'):'Sin consulta')+' · '+(q?'Búsqueda filtrada':'Listado semanal')+' · '+summary.reservations+' reservas';
  const unknown=document.querySelector('#recSummaryUnknown'),unknownQuantities=Object.values(summary.cards).reduce((sum,c)=>sum+c.unknownQuantities,0);
  unknown.hidden=!summary.unclassified&&!summary.unidentified&&!unknownQuantities;
  unknown.textContent=[summary.unclassified?summary.unclassified+' reservas sin estado de aluminio inequívoco (sin dato o mixto); no incluidas en las tres tarjetas.':'',unknownQuantities?unknownQuantities+' reservas con cantidad por confirmar.':'',summary.unidentified?summary.unidentified+' filas sin identidad de reserva; no incluidas en las tarjetas.':''].filter(Boolean).join(' ');
- document.querySelector('#recPending').textContent=pending.length;
- document.querySelector('#recReceived').textContent=received.length;
- document.querySelector('#recIncomplete').textContent=received.filter(r=>r.completa===false).length;
- document.querySelector('#recUnlegalized').textContent=received.filter(r=>!r.legalizada).length;
- document.querySelector('#recMissing').textContent=rows.reduce((a,r)=>a+Number(r.faltantes_abiertos||0),0);
- document.querySelector('#recPendingLabel').textContent=pending.length;
- document.querySelector('#recReceivedLabel').textContent=received.length;
+ document.querySelector('#recPending').textContent=tableRows.pending.length;
+ document.querySelector('#recReceived').textContent=tableRows.received.length;
+ document.querySelector('#recIncomplete').textContent=tableRows.received.filter(r=>r.completa===false).length;
+ document.querySelector('#recUnlegalized').textContent=tableRows.received.filter(r=>!r.legalizada).length;
+ document.querySelector('#recMissing').textContent=searched.reduce((a,r)=>a+Number(r.faltantes_abiertos||0),0);
+ renderReceptionFilteredTable('pending',pending,tableRows.pending,searched);
+ renderReceptionFilteredTable('received',received,tableRows.received,searched);
  document.querySelector('#recBody').innerHTML=pending.length?pending.map(r=>
   '<tr><td>'+escapeHtml(r.semana_prog??'')+'</td><td>'+escapeHtml(r.reserva)+'</td><td>'+escapeHtml(r.sistema||'')+'</td><td>'+escapeHtml(r.acabado||'')+'</td><td>'+receptionTypeBadge(r)+'</td><td>'+escapeHtml(r.cantidad??'')+'</td><td><span class="state-badge state-warn">PENDIENTE POR RECIBIR</span></td><td>'+receptionAluminumBadge(r.reserva)+'</td><td>'+Number(r.faltantes_abiertos||0)+'</td><td>'+Number(r.dias_pendiente||0).toFixed(1)+'</td><td><button data-receive="'+escapeHtml(r.reserva)+'">Auditar</button></td></tr>'
  ).join(''):'<tr><td colspan="11" class="empty-state">No hay reservas pendientes por recibir.</td></tr>';

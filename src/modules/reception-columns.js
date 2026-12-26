@@ -1,4 +1,4 @@
-import {receptionColumns,receptionOptions,newReceptionTableState} from '../domain/reception-table.js';
+import {receptionColumns,receptionOptions,newReceptionTableState} from '../domain/reception-table.js?v=494';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Same dialog/selection/focus pattern as Seguimiento; no LP data dependencies.
@@ -90,5 +90,6 @@ export function createReceptionColumns({root,onChange}){
  }
  function reset(){close(false);states.pending=newReceptionTableState();states.received=newReceptionTableState();}
  root.querySelector('#recClearColumns').onclick=()=>{reset();onChange();};
- return {states,update,reset,close,active:()=>Object.values(states).some(s=>Object.keys(s.filters).length>0)};
+ function clearFilters(table){close(false);states[table].filters={};onChange();}
+ return {states,update,reset,close,clearFilters,active:()=>Object.values(states).some(s=>Object.keys(s.filters).length>0)};
 }
