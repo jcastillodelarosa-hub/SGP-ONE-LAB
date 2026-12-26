@@ -2388,7 +2388,7 @@ button.active,[aria-pressed="true"]{border-color:#0865ed}
 [data-mach-panel="recepcion"] .table-wrap{max-width:100%;overflow:auto;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
 [data-mach-panel="recepcion"]>.toolbar{grid-template-columns:minmax(140px,1fr) 110px auto auto}
 #recClearColumns{background:#eaf2fb;color:#103b73;border:1px solid #cbdcf0}
-[data-mach-panel="recepcion"] th button{border:0;background:transparent;color:#103b73;font:inherit;font-weight:700;white-space:nowrap;min-height:44px;padding:6px}
+[data-mach-panel="recepcion"] th :is(button,.rec-action-label){display:inline-flex;align-items:center;box-sizing:border-box;vertical-align:middle;border:0;background:transparent;color:#103b73;font:inherit;font-weight:700;letter-spacing:normal;text-transform:none;white-space:nowrap;min-height:44px;padding:6px}
 [data-mach-panel="recepcion"] th button.is-filtered{background:#dbeafe;border-radius:6px}
 [data-mach-panel="recepcion"] button:focus-visible,[data-mach-panel="recepcion"] summary:focus-visible,[data-mach-panel="recepcion"] input:focus-visible,[data-mach-panel="recepcion"] .table-wrap:focus-visible{outline:2px solid #1264c8;outline-offset:2px}
 .rec-column-menu{box-sizing:border-box}.rec-column-menu [hidden]{display:none!important}.rec-column-menu input[type="search"]{min-width:0;width:100%;box-sizing:border-box}
