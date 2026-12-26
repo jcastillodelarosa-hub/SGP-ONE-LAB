@@ -91,3 +91,32 @@ export function receptionQuantitySummary(rows,states){
   deliveredWithoutReception:tracking.cards.ALUMINIO_ENTREGADO.reservations,
   unidentified,conflictingReception};
 }
+
+
+// Selected rows specify membership; all rows in the loaded scope establish quantity
+// and group identity. A filter cannot hide duplicate/conflicting source evidence.
+export function receptionFilteredSummary(visible,source,states,groupKey='type'){
+ const ids=new Set(visible.map(row=>text(row.reserva)).filter(Boolean));
+ const selected=source.filter(row=>ids.has(text(row.reserva)));
+ selected.push(...visible.filter(row=>!text(row.reserva)));
+ const metrics=receptionQuantitySummary(selected,states);
+ const knownGroups=new Map(),buckets=new Map();
+ for(const row of selected){
+  const id=text(row.reserva);
+  if(!id){if(!buckets.has('Sin dato'))buckets.set('Sin dato',[]);buckets.get('Sin dato').push(row);continue;}
+  if(!knownGroups.has(id))knownGroups.set(id,[]);
+  knownGroups.get(id).push(row);
+ }
+ for(const rows of knownGroups.values()){
+  const values=new Set(rows.map(row=>receptionColumnValue(row,groupKey,states)));
+  const value=values.size===1?[...values][0]:null;
+  const label=values.size>1?'MIXTO / por confirmar':value===null?'Sin dato':String(value);
+  if(!buckets.has(label))buckets.set(label,[]);
+  buckets.get(label).push(...rows);
+ }
+ const groupSummary=[...buckets].map(([label,rows])=>{
+  const result=receptionQuantitySummary(rows,states);
+  return {label,...result.total,windows:result.conflictingReception?null:result.total.windows};
+ }).sort((a,b)=>compareReceptionValues(a.label,b.label));
+ return {...metrics.total,windows:metrics.conflictingReception?null:metrics.total.windows,groups:groupSummary};
+}
