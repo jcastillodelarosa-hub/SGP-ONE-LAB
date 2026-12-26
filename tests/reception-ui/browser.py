@@ -12,7 +12,7 @@ with sync_playwright() as p:
  chromium=os.environ.get('RECEPTION_CHROMIUM') or shutil.which('chromium') or shutil.which('google-chrome')
  browser=p.chromium.launch(**({'executable_path':chromium} if chromium else {}),args=['--no-sandbox'])
  for width in [1440,390]:
-  page=browser.new_page(viewport={'width':width,'height':900});errors=[];external=[]
+  page=browser.new_page(viewport={'width':width,'height':900},permissions=['clipboard-read','clipboard-write']);errors=[];external=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
   def route(r):
    if r.request.url.startswith(origin):r.continue_()
@@ -37,6 +37,12 @@ with sync_playwright() as p:
    table.locator('[data-rec-column="'+key+'"]').click()
    if section=='sort':page.locator('[data-menu-section="sort"] > summary').click()
   assert count()==29
+  def copy_check(kind,expected):
+   page.locator('[data-rec-copy="'+kind+'"]').click()
+   page.wait_for_function("(kind)=>document.querySelector('[data-rec-copy-status='+kind+']').textContent.includes('copiada')",arg=kind)
+   assert page.evaluate('navigator.clipboard.readText()')=='\n'.join(expected)
+  copy_check('received',['R500','R600'])
+  copy_check('pending',['R100','R200','R300','R400','R700']+['QA'+str(i) for i in range(24)])
   assert page.locator('[data-rec-state="PENDIENTE_BODEGA"] [data-rec-reservations]').inner_text()=='26'
   assert page.locator('[data-rec-state="PENDIENTE_BODEGA"] [data-rec-windows]').inner_text()=='34'
   assert '2 reservas sin estado' in page.locator('#recSummaryUnknown').inner_text()
@@ -52,6 +58,8 @@ with sync_playwright() as p:
   assert page.locator('[data-value-label]:visible').count()==1
   page.locator('[data-value-label]:visible input').check();page.locator('[data-column-cancel]').click();assert count()==29
   column('system');page.locator('[data-column-none]').click();page.locator('[data-column-search]').fill('Sistema A');page.locator('[data-value-label]:visible input').check();page.locator('[data-column-apply]').click();assert count()==3
+  copy_check('pending',['R100','R300','R700'])
+  copy_check('received',['R500','R600'])
   assert 'Listado semanal' in page.locator('#recSummaryScope').inner_text()
   assert page.locator('#recPendingWindows').inner_text()=='Por confirmar'
   assert page.locator('[data-rec-total="pending"]').inner_text()=='15 und'
@@ -68,12 +76,15 @@ with sync_playwright() as p:
   # Empty selection is not interpreted as all; other table remains visible.
   column('quantity');page.locator('[data-column-none]').click();page.locator('[data-column-apply]').click();assert count()==0
   assert page.locator('#recReceivedBody [data-receive]').count()==2
+  assert page.locator('[data-rec-copy="pending"]').is_disabled()
+  copy_check('received',['R500','R600'])
   column('quantity');page.locator('[data-column-reset]').click();page.locator('[data-column-apply]').click();assert count()==3
   page.locator('#recClearColumns').click();assert count()==29
   # Both numeric directions, null last, audit identity after sort.
   column('quantity',section='sort');page.locator('[data-column-order="desc"]').click()
   assert page.locator('#recBody [data-receive]').first.get_attribute('data-receive')=='R100'
   assert page.locator('#recBody [data-receive]').last.get_attribute('data-receive')=='R400'
+  copy_check('pending',['R100','R700','R200']+['QA'+str(i) for i in range(24)]+['R300','R400'])
   assert pending.locator('th[aria-sort="descending"]').count()==1
   page.locator('#recBody [data-receive]').first.click();assert page.locator('#recModal').is_visible();assert 'R100' in page.locator('#recModalTitle').inner_text();page.locator('#recClose').click()
   column('quantity',section='sort');page.locator('[data-column-order="asc"]').click();assert page.locator('#recBody [data-receive]').first.get_attribute('data-receive')=='R300'
@@ -150,6 +161,8 @@ with sync_playwright() as p:
   page.locator('#recReceivedBody [data-receive]').click();assert 'R600' in page.locator('#recModalTitle').inner_text();page.locator('#recClose').click()
   assert page.locator('#recIncomplete').inner_text()=='1' and page.locator('#recUnlegalized').inner_text()=='1'
   page.locator('#recSearch').fill('R200');assert count()==1;assert page.locator('#recReceivedBody [data-receive]').count()==0
+  copy_check('pending',['R200'])
+  assert page.locator('[data-rec-copy="received"]').is_disabled()
   assert page.locator('#recTotalWindows').inner_text()=='2'
   assert page.locator('#recReceivedWindows').inner_text()=='0'
   assert page.locator('#recPendingWindows').inner_text()=='2'
@@ -161,6 +174,7 @@ with sync_playwright() as p:
   page.evaluate('qa.release();oldLoad');assert count()==29
   page.evaluate('qa.delay(null)');page.locator('#recWeek').fill('45');page.locator('#recWeek').press('Tab');page.wait_for_function("document.querySelector('#recBody [data-receive]')?.dataset.receive==='W45'")
   assert count()==1 and 'Semana 45' in page.locator('#recSummaryScope').inner_text()
+  copy_check('pending',['W45'])
   page.locator('#recWeek').fill('46');page.locator('#recWeek').press('Tab');page.wait_for_function("document.querySelectorAll('#recBody [data-receive]').length===29")
   # Failure of tracking leaves Reception usable and all aluminum states neutral.
   page.evaluate('qa.failTracking(true);qa.loadReception()');assert page.locator('#recTrackingStatus').is_visible()
@@ -194,7 +208,7 @@ with sync_playwright() as p:
   assert page.locator('#recPendingWindowsBreakdown').inner_text().startswith('Desglose parcial: ')
   assert not errors,errors
   assert not external,external
-  results.append({'width':width,'synthetic_transport':True,'app_load_render_open_source':True,'external_requests':0,'cards_scope_and_unknowns':True,'combined_empty_cancel_reset_filters':True,'sort_numeric_null_audit_identity':True,'keyboard_escape_focus_scroll':True,'scroll_reaches_last_option_with_fixed_actions':True,'short_list_does_not_overflow_when_it_fits':True,'refresh_and_week_race':True,'tracking_failure_audit':True,'physical_totals_1230_800_430':True,'stale_received_tracking_excluded':True,'physical_totals_survive_tracking_failure':True});page.close()
+  results.append({'width':width,'synthetic_transport':True,'app_load_render_open_source':True,'external_requests':0,'cards_scope_and_unknowns':True,'combined_empty_cancel_reset_filters':True,'sort_numeric_null_audit_identity':True,'keyboard_escape_focus_scroll':True,'scroll_reaches_last_option_with_fixed_actions':True,'short_list_does_not_overflow_when_it_fits':True,'refresh_and_week_race':True,'tracking_failure_audit':True,'physical_totals_1230_800_430':True,'stale_received_tracking_excluded':True,'physical_totals_survive_tracking_failure':True,'clipboard_respects_filters_order_and_week':True});page.close()
  # Smoke-load the whole application unauthenticated, with all external traffic blocked.
  page=browser.new_page();smoke_errors=[];page.on('pageerror',lambda e:smoke_errors.append(str(e)))
  page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())

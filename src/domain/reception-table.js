@@ -25,6 +25,10 @@ export function receptionColumnValue(row,key,states=new Map()){
  }
 }
 export const receptionValueKey=value=>JSON.stringify(value);
+// Copy only the reservation identifiers in the current sorted/filtered table.
+export function receptionReservationIds(rows){
+ return [...new Set(rows.map(row=>text(row.reserva)).filter(Boolean))];
+}
 // Nulls stay last in both directions; numeric columns never compare lexically.
 export function compareReceptionValues(a,b,direction='asc'){
  if(a===b)return 0;

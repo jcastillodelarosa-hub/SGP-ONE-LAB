@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filterReceptionRows,receptionColumnValue,receptionOptions,receptionValueKey,newReceptionTableState,receptionAluminumSummary} from '../src/domain/reception-table.js';
+import {filterReceptionRows,receptionColumnValue,receptionOptions,receptionValueKey,newReceptionTableState,receptionAluminumSummary,receptionReservationIds} from '../src/domain/reception-table.js';
 import {indexReceptionAluminumStates} from '../src/domain/reception-aluminum-state.js';
 
 const rows=[{reserva:'R10',cantidad:10,sistema:'B',estado:'RECIBIDA',legalizada:true},{reserva:'R2',cantidad:2,sistema:'A'},{reserva:'R0',cantidad:0,sistema:'A'},{reserva:'RN',cantidad:null,sistema:null}];
@@ -43,4 +43,12 @@ test('Recepción: cantidad ausente, negativa o contradictoria no produce un tota
   assert.equal(summary.cards.PENDIENTE_BODEGA.reservations,1);assert.equal(summary.cards.PENDIENTE_BODEGA.windows,null);assert.equal(summary.cards.PENDIENTE_BODEGA.unknownQuantities,1);
  }
  assert.equal(receptionAluminumSummary([{reserva:'',cantidad:10}],new Map()).unidentified,1);
+});
+
+test('Recepción: copiar solo IDs filtrados, únicos, en orden visible; conservar ceros',()=>{
+ const state=newReceptionTableState();
+ state.filters.system=[receptionValueKey('A')];state.sort='quantity';state.direction='desc';
+ const data=[...rows,{reserva:' R2 ',cantidad:2,sistema:'A'},{reserva:'000123',cantidad:1,sistema:'A'},{reserva:null,sistema:'A',cantidad:3}];
+ assert.deepEqual(receptionReservationIds(filterReceptionRows(data,state)),['R2','000123','R0']);
+ assert.deepEqual(receptionReservationIds([]),[]);
 });
